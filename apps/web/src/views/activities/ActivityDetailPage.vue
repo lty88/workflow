@@ -4,6 +4,7 @@
   import CollaborationDispatchDrawer from '@/components/activity/collaboration/CollaborationDispatchDrawer.vue'
   import { lifecycleOf } from '@workflow/domain'
   import { computed, nextTick, ref } from 'vue'
+  import { useIntersectionObserver } from '@vueuse/core'
   import { RouterLink } from 'vue-router'
   import { NAlert, NButton, NCard, NEmpty, NSpin, NTabs, NTabPane } from 'naive-ui'
   import ActivityEditor from '@/components/activity/ActivityEditor.vue'
@@ -23,6 +24,9 @@
   import { useActivityDetail } from './use-activity-detail'
 
   const props = defineProps<ActivityDetailPageProps>()
+  const stickyTop = 20
+  const tabAnchor = ref<HTMLElement | null>(null)
+  const tabsStuck = ref(false)
   const section = ref('application')
   const collaborationOpen = ref(false)
   const collaborationTask = ref<WorkflowTask>()
@@ -62,6 +66,14 @@
       (EXECUTION_STATUSES.includes(activity.status) || !!activity.report || !!activity.archive || !!activity.assignment)
     )
   })
+  /** 根据标签栏原始位置更新吸顶遮罩，避免未吸顶时遮住卡片顶部。
+   * @param entries 标签栏锚点相对视口的交叉记录
+   */
+  function syncTabAffix(entries: IntersectionObserverEntry[]): void {
+    const entry = entries[0]
+    tabsStuck.value = !!entry && entry.boundingClientRect.height > 0 && entry.boundingClientRect.top < stickyTop
+  }
+  useIntersectionObserver(tabAnchor, syncTabAffix, { rootMargin: `-${stickyTop}px 0px 0px 0px`, threshold: 0 })
   /** 再次检查服务端派发资格后打开当前个人待办的协作抽屉。
    * @param selected 当前审批个人待办
    */
@@ -99,7 +111,7 @@
         <NButton class="mb" @click="closeEdit">返回详情</NButton>
         <ActivityEditor :activity-id="detail.activity.id" :business-type="activityBusiness ? 'activity' : 'general'" @submitted="closeEdit" />
       </template>
-      <div v-else class="activity-detail-page">
+      <div v-else class="activity-detail-page" :class="{ 'tabs-stuck': tabsStuck }" :style="{ '--detail-sticky-top': stickyTop + 'px' }">
         <div class="detail-navigation">
           <RouterLink :to="listDestination" class="back-link">
             <span aria-hidden="true">←</span>
@@ -116,7 +128,8 @@
         <div class="activity-detail-grid">
           <div class="detail-content">
             <NCard class="content-card" :bordered="false">
-              <NTabs v-model:value="section" type="line" size="large" animated :tabs-padding="4">
+              <span ref="tabAnchor" class="detail-tab-anchor" aria-hidden="true" />
+              <NTabs v-model:value="section" class="detail-tabs" type="line" size="large" animated :tabs-padding="4">
                 <NTabPane name="application" tab="申请资料" display-directive="show">
                   <ActivityApplicationSection v-model:revision="revision" :detail="detail" />
                   <NAlert v-if="detail.access?.hiddenFieldKeys.length" type="info" :bordered="false" class="permission-notice">
@@ -256,7 +269,7 @@
   }
   .detail-progress {
     position: sticky;
-    top: 20px;
+    top: var(--detail-sticky-top);
     max-height: calc(100dvh - 130px);
     overflow: auto;
     scrollbar-width: thin;
@@ -266,16 +279,44 @@
     background: #fff;
   }
   .content-card {
+    --detail-content-padding: 24px;
     border: 1px solid var(--detail-border);
     border-radius: 14px;
     min-height: 460px;
     box-shadow: 0 4px 20px #263f6604;
   }
-  :deep(.content-card > .n-card__content) {
+  :deep(.content-card > .n-card-content) {
     padding: 8px 24px 24px;
   }
-  :deep(.content-card > .n-card__content > .n-tabs > .n-tabs-nav) {
-    padding-top: 8px;
+  :deep(.detail-tabs > .n-tabs-nav) {
+    position: sticky;
+    top: var(--detail-sticky-top);
+    z-index: 6;
+    margin-inline: calc(-1 * var(--detail-content-padding));
+    padding: 12px var(--detail-content-padding) 0;
+    background: #fff;
+    border-radius: 13px 13px 0 0;
+    box-shadow: 0 1px 0 #e6ebf2;
+  }
+  .detail-tab-anchor {
+    display: block;
+    width: 1px;
+    height: 1px;
+    margin-bottom: -1px;
+    pointer-events: none;
+  }
+  :deep(.detail-tabs > .n-tabs-nav)::before {
+    content: '';
+    position: absolute;
+    inset-inline: -1px;
+    bottom: 100%;
+    height: calc(var(--detail-sticky-top) + 1px);
+    background: #f4f6fa;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .tabs-stuck :deep(.detail-tabs > .n-tabs-nav)::before {
+    opacity: 1;
   }
   :deep(.content-card .n-tab-pane) {
     padding-top: 24px !important;
@@ -291,7 +332,7 @@
   :deep(.detail-progress .n-card-header) {
     padding: 20px 20px 16px;
   }
-  :deep(.detail-progress .n-card__content) {
+  :deep(.detail-progress .n-card-content) {
     padding: 0 20px 20px;
   }
   :deep(.detail-progress .n-card-header__main) {
@@ -374,11 +415,14 @@
     margin-bottom: 0;
   }
   @media (max-width: 1200px) {
+    .content-card {
+      --detail-content-padding: 20px;
+    }
     .activity-detail-grid {
       grid-template-columns: minmax(0, 1fr) 304px;
       gap: 16px;
     }
-    :deep(.content-card > .n-card__content) {
+    :deep(.content-card > .n-card-content) {
       padding: 8px 20px 20px;
     }
   }
@@ -392,6 +436,9 @@
     }
   }
   @media (max-width: 600px) {
+    .content-card {
+      --detail-content-padding: 16px;
+    }
     .detail-navigation {
       gap: 10px;
     }
@@ -401,7 +448,7 @@
     .detail-navigation > :last-child {
       margin-left: auto;
     }
-    :deep(.content-card > .n-card__content) {
+    :deep(.content-card > .n-card-content) {
       padding: 4px 16px 20px;
     }
     :deep(.content-card .n-tab-pane) {
