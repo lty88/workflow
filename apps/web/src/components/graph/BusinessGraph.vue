@@ -35,6 +35,7 @@
   const errorText = ref('')
   const selected = ref(props.selectedKey)
   let graph: Graph | null = null
+  let graphReady = false
   let organizationOverview = false
   let observer: ResizeObserver | null = null
   let disposed = false
@@ -258,6 +259,7 @@
    * 销毁旧图实例，释放画布、事件与渲染资源。
    */
   function destroyGraph(): void {
+    graphReady = false
     if (graph) {
       graph.destroy()
       graph = null
@@ -283,9 +285,9 @@
       }
     return graphEdgeOptions(!!props.editable || props.positions !== undefined)
   }
-  /** 将实际缩放同步到工具栏，在跨越阈值时重绘组织卡片细节。 */
+  /** 仅在画布完成渲染后同步缩放，避开初始化或销毁阶段的视口访问，并按阈值重绘组织卡片。 */
   function syncZoom(): void {
-    if (!graph || disposed) return
+    if (!graph || disposed || !graphReady) return
     zoomPercent.value = Math.round(graph.getZoom() * 100)
     const overview = graph.getZoom() < 0.65
     if (props.appearance === 'organization' && !updating && overview !== organizationOverview) {
@@ -428,6 +430,7 @@
         organizationOverview = false
         graph.setData(clone(props.model.data))
         await graph.render()
+        graphReady = !disposed && !!graph
         await syncPositions()
         if (disposed) return
         graph.resize(element.clientWidth, element.clientHeight)

@@ -1,0 +1,37 @@
+{
+  "date": "2026-12-07",
+  "basis": "current-demo-v0.4-U16",
+  "source_hashes": {
+    "/Users/codesun/qh_workspace/work-flow/apps/web/src/performance/engine.ts": "88ab52944e01079b48f5ff130d38eaa74eb5efc24e290e8748e7e22a7e1d85cb",
+    "/Users/codesun/qh_workspace/work-flow/apps/web/src/performance/types.ts": "641f7287cc2c0b054260bcc4f0d13eb13a521b9dd4a6405a7edb04ba2f8b103f",
+    "/Users/codesun/qh_workspace/work-flow/apps/web/src/performance/collaboration.ts": "5aae7d569cfc4ea799595f2f7d1c8a0bf35249b0bc0b2cf876e1ac302e8011a4",
+    "/Users/codesun/qh_workspace/work-flow/apps/web/src/performance/configuration.ts": "1f79dd389dd93fd6f686a9b37d4d326280c42350914b82f1be6575342f9e2cda",
+    "/Users/codesun/qh_workspace/work-flow/apps/web/src/performance/storage.ts": "10f4c381ca3bd010b659f03a591b84a71dcca2d18f78359b7ec06f786eaacd6c",
+    "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台需求文档-V0.4.md": "106775efea684fa543b97e478a52b24fc906ae92e159094105dd7a5cdbb23dc4"
+  },
+  "branches": 9,
+  "nodes": 166,
+  "questions": 10,
+  "mermaid_blocks": 6,
+  "checks": [
+    "FreeMind XML parsed",
+    "unique node IDs",
+    "JSON roundtrip",
+    "Markdown reopened",
+    "source code and requirements unchanged"
+  ],
+  "files": {
+    "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台流程思维导图-评审版.mm": {
+      "bytes": 16250,
+      "sha256": "bf573ffda321b0a3ed2900421bb9f1432d6fdbdd7b8131f51a560f1e623a6c3c"
+    },
+    "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台流程思维导图-评审版.md": {
+      "bytes": 16142,
+      "sha256": "c57b20276887799567261a29c96b70862f3cd269b6b1999770e24d7a305c6a07"
+    },
+    "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效流程导图数据.json": {
+      "bytes": 10917,
+      "sha256": "5b3ec696120c7f42f61927846b834976cbe8a30357b7333006c8a53d0e72276c"
+    }
+  }
+}
