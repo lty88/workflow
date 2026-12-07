@@ -4,6 +4,7 @@
   import { dateKey, metricFor, personName, visiblePeople } from '@/performance/engine'
   import { trackLabels } from '@/performance/seed'
   import type { DemoState, Person } from '@/performance/types'
+  import PeriodReview from './PeriodReview.vue'
   import MetricCards from './MetricCards.vue'
   const props = defineProps<{ state: DemoState; actor: Person }>()
   const emit = defineEmits<{ open: [id: string]; appeal: [id: string]; confirm: [] }>()
@@ -14,14 +15,15 @@
   const metric = computed(() => metricFor(props.state, selected.value))
   const entries = computed(() =>
     props.state.ledger
-      .filter((e) => e.userId === selected.value)
+      .filter((e) => e.userId === selected.value && e.period === props.state.period.month)
       .slice()
       .reverse()
   )
   const appeals = computed(() => props.state.appeals.filter((a) => a.userId === selected.value))
   const cards = computed(() => [
+    { label: '折算工作量 I', value: (metric.value.weightedWorkload ?? metric.value.workload).toFixed(2), hint: '按方案 Σ(W×K) 或 W，与S分列', tone: 'blue' },
     { label: '工作量积分 W', value: metric.value.workload.toFixed(2), hint: '原始工作量，独立累计', tone: 'blue' },
-    { label: '平均评价系数 K', value: metric.value.factor?.toFixed(2) || '—', hint: '演示五维等权 / 任务等权', tone: 'violet' },
+    { label: '平均评价系数 K', value: metric.value.factor?.toFixed(2) || '—', hint: metric.value.explanation || '按绑定方案统计', tone: 'violet' },
     {
       label: '绩效调整 Δ',
       value: metric.value.adjustment.toFixed(2),
@@ -31,7 +33,7 @@
     {
       label: '百分制分数 S',
       value: metric.value.score?.toFixed(2) || '待核定',
-      hint: metric.value.track === 'research' ? '演示 S = K × 100' : 'S = 100 + 调整 Δ',
+      hint: metric.value.explanation || '旧规则口径',
       tone: 'green',
     },
   ])
@@ -105,4 +107,5 @@
       <p v-if="appeal.resolution">复核结论：{{ appeal.resolution }} · {{ personName(state, appeal.by || '') }}</p>
     </article>
   </section>
+  <PeriodReview :state="state" :actor="actor" />
 </template>

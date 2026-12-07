@@ -1,4 +1,3 @@
-import { groups } from './seed'
 import type { CatalogItem, ConfigurationChange, DemoRules, DemoState, Person, WorkTemplate } from './types'
 /**
  * 检查数值型配置参数，拒绝非有限值和越界参数。
@@ -64,7 +63,8 @@ export function publishCatalog(state: DemoState, actor: Person, input: CatalogIt
   if (input.id && !old) throw new Error('目录不存在，请重新载入')
   requireVersion(old ? old.version || 1 : 0, expected)
   if (
-    !groups.includes(input.group) ||
+    !input.group.trim() ||
+    input.group.length > 80 ||
     !input.category.trim() ||
     !input.name.trim() ||
     input.category.length > 80 ||

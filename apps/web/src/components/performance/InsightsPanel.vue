@@ -2,8 +2,10 @@
   import { computed } from 'vue'
   import { NAlert, NButton, NEmpty, NTag } from 'naive-ui'
   import { isOverdue, metricFor, visiblePeople } from '@/performance/engine'
+  import { policyFor } from '@/performance/policy'
   import { trackLabels } from '@/performance/seed'
   import type { DemoState, Person, WorkItem } from '@/performance/types'
+  import PeriodReview from './PeriodReview.vue'
   import MetricCards from './MetricCards.vue'
   const props = defineProps<{ state: DemoState; actor: Person; tasks: WorkItem[] }>()
   const emit = defineEmits<{ open: [id: string] }>()
@@ -13,9 +15,17 @@
   const completed = computed(() => props.tasks.filter((t) => t.status === 'done').length)
   const overdue = computed(() => props.tasks.filter((t) => isOverdue(props.state, t)))
   const values = computed(() => metrics.value.filter((m) => m.score !== null))
-  const organization = computed(() => (values.value.length ? values.value.reduce((sum, m) => sum + (m.score || 0), 0) / values.value.length : null))
+  const organization = computed(() =>
+    values.value.length && values.value.length === metrics.value.length ? values.value.reduce((sum, m) => sum + (m.score || 0), 0) / values.value.length : null
+  )
   const individual = computed(() => metricFor(props.state, props.actor.id).score)
-  const management = computed(() => (organization.value !== null && individual.value !== null ? organization.value * 0.6 + individual.value * 0.4 : null))
+  const management = computed(() =>
+    organization.value !== null && individual.value !== null
+      ? (organization.value * policyFor(props.state, props.actor.track).organizationWeight +
+          individual.value * policyFor(props.state, props.actor.track).personalWeight) /
+        100
+      : null
+  )
   const cards = computed(() => [
     { label: '范围内员工', value: people.value.length, hint: '按当前身份授权范围', tone: 'blue' },
     { label: '可见工作总量', value: props.tasks.length, hint: '含参与的跨部门协作', tone: 'violet' },
@@ -59,7 +69,7 @@
         <div>
           <strong>{{ metric.score?.toFixed(2) || '待核定' }}</strong>
           <span class="pm-secondary">
-            {{ metric.track === 'research' ? `W ${metric.workload} / K ${metric.factor?.toFixed(2) || '—'}` : `100 + (${metric.adjustment})` }}
+            {{ metric.explanation }}
           </span>
         </div>
       </div>
@@ -69,9 +79,9 @@
     <div class="pm-panel-heading">
       <div>
         <h2>管理者考核口径</h2>
-        <span class="pm-secondary">中层季度 / 高层半年度 · 此处为当前月演示预览</span>
+        <span class="pm-secondary">当前月汇总 · 下方查看季度与半年结果</span>
       </div>
-      <NTag type="warning" :bordered="false">待 HR 审定聚合规则</NTag>
+      <NTag type="warning" :bordered="false">按绑定方案权重</NTag>
     </div>
     <div class="pm-management-formula">
       <div>
@@ -79,20 +89,20 @@
         <strong>{{ organization?.toFixed(2) || '待核定' }}</strong>
         <small>范围内已有分数员工等权平均</small>
       </div>
-      <b>× 60% ＋</b>
+      <b>× {{ policyFor(state, actor.track).organizationWeight }}% ＋</b>
       <div>
         <span>个人绩效 P</span>
         <strong>{{ individual?.toFixed(2) || '待核定' }}</strong>
         <small>本人当前周期绩效</small>
       </div>
-      <b>× 40% ＝</b>
+      <b>× {{ policyFor(state, actor.track).personalWeight }}% ＝</b>
       <div>
         <span>管理者合成 M</span>
         <strong>{{ management?.toFixed(2) || '待核定' }}</strong>
         <small>无有效个人分数时不生成结果</small>
       </div>
     </div>
-    <p class="pm-note">季度 / 半年度正式聚合未接入。演示验算：O=92、P=85，M=89.20。</p>
+    <p class="pm-note">季度、半年与年度结果见下方周期回顾；缺少月份保留待核定。</p>
   </section>
   <section class="pm-panel">
     <div class="pm-panel-heading"><h2>需要优先关注</h2></div>
@@ -105,4 +115,5 @@
     </div>
     <NEmpty v-if="!overdue.length" description="当前范围暂无超时风险" />
   </section>
+  <PeriodReview :state="state" :actor="actor" />
 </template>

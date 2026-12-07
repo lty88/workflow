@@ -1,0 +1,21 @@
+{
+  "version": "V0.5",
+  "mode": "built-in image_gen",
+  "source": "/Users/codesun/.codex/generated_images/01a23614-dd54-7261-99a2-d92fde34ef70/exec-133dd757-7d0e-4421-9df4-b853663c2db1.png",
+  "final": "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台业务流程图-图片版-V0.5-20261207.png",
+  "scope": "当前Demo能力与待补齐项；图片人工核对；About资源与文档图片哈希一致；未构建或启动应用",
+  "images": [
+    {
+      "path": "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台业务流程图-图片版-20261207.png",
+      "baseline_sha256": "6cb1d513271a49e267ee9067f1fac765fc527b34ceead09dbfccd6d386074a60",
+      "modified_sha256": "8084fd07258d5728e0c6a9b9476a2db8bc1355794190a6b70d39beb6ea0febe4",
+      "baseline_backup": "/Users/codesun/qh_workspace/work-flow/docs/绩效管理平台/绩效管理平台业务流程图-图片版-20261207-V0.5更新前.png"
+    },
+    {
+      "path": "/Users/codesun/qh_workspace/work-flow/apps/web/src/assets/images/绩效管理平台业务流程图-图片版-20261207.png",
+      "baseline_sha256": "6cb1d513271a49e267ee9067f1fac765fc527b34ceead09dbfccd6d386074a60",
+      "modified_sha256": "8084fd07258d5728e0c6a9b9476a2db8bc1355794190a6b70d39beb6ea0febe4",
+      "baseline_backup": "/Users/codesun/qh_workspace/work-flow/apps/web/src/assets/images/绩效管理平台业务流程图-图片版-20261207-V0.5更新前.png"
+    }
+  ]
+}

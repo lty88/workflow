@@ -44,7 +44,7 @@
   >
     <NForm label-placement="top">
       <div class="pm-form-grid">
-        <NFormItem label="一级板块"><NSelect v-model:value="form.group" :options="groupOptions" /></NFormItem>
+        <NFormItem label="一级板块"><NSelect v-model:value="form.group" filterable tag :options="groupOptions" /></NFormItem>
         <NFormItem label="二级分类"><NInput v-model:value="form.category" maxlength="80" placeholder="例如：产品与技术交付" /></NFormItem>
       </div>
       <NFormItem label="三级事项名称"><NInput v-model:value="form.name" maxlength="100" placeholder="例如：核心功能研发交付" /></NFormItem>

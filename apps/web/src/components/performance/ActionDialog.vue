@@ -1,9 +1,11 @@
 <script setup lang="tsx">
   import { computed, ref, watch } from 'vue'
   import { NAlert, NButton, NDatePicker, NForm, NFormItem, NInput, NInputNumber, NModal } from 'naive-ui'
-  import { dimensions } from '@/performance/seed'
+  import { defaultPolicies } from '@/performance/policy'
+  import type { PerformancePolicy } from '@/performance/policy-types'
   import type { ActionPayload } from '@/performance/types'
   const props = defineProps<{
+    policy?: PerformancePolicy
     show: boolean
     action: string
     label: string
@@ -15,9 +17,10 @@
     max?: number
   }>()
   const emit = defineEmits<{ 'update:show': [value: boolean]; submit: [payload: ActionPayload] }>()
+  const appliedPolicy = computed(() => props.policy || defaultPolicies()[2]!)
   const reason = ref('')
   const amount = ref<number | null>(0)
-  const values = ref([100, 100, 100, 100, 100])
+  const values = ref(appliedPolicy.value.dimensions.map((d) => (d.min + d.max) / 2))
   const date = ref<number | null>(null)
   const files = ref<string[]>([])
   const lifecycleHint = computed(
@@ -27,7 +30,7 @@
         reissue: '按撤回前的阶段重新发布，沿用原截止时间、预算及规则。',
         'withdraw-submission': '退回进行中并保留已提交材料；补充后可再次提交。验收后不再允许撤回成果。',
         cancel: '终止后续执行，不抹除过程及已有超时扣分；取消不是撤回成果或冲正积分。',
-        delete: '仅移入回收站；正常列表隐藏，历史仍保留，可恢复。已计分事项不允许删除。',
+        delete: '删除后移入回收站，可恢复；待确认的未开工自发工作同时撤回，延期和操作历史仍保留。已计分事项不能删除。',
         restore: '恢复到删除前的已撤回或已取消状态，不自动继续执行。',
       })[props.action as 'withdraw' | 'reissue' | 'withdraw-submission' | 'cancel' | 'delete' | 'restore'] || ''
   )
@@ -38,8 +41,8 @@
     if (!props.show) return
     reason.value = ''
     amount.value = props.defaultAmount || 0
-    values.value = [100, 100, 100, 100, 100]
-    date.value = new Date(props.due || Date.now()).getTime() + 86_400_000
+    values.value = appliedPolicy.value.dimensions.map((d) => (d.min + d.max) / 2)
+    date.value = props.action === 'extend' ? null : new Date(props.due || Date.now()).getTime() + 86_400_000
     files.value = []
   }
   /**
@@ -67,7 +70,7 @@
   <NModal :show="show" preset="card" :title="label" class="pm-modal" :style="{ width: '600px' }" @update:show="emit('update:show', $event)">
     <p class="pm-action-subject">{{ title }}</p>
     <NAlert v-if="evaluated" type="info" :bordered="false" class="mb">
-      演示量表：五维80—120分、等权平均后除以100得到K；跨部门执行评价取双方K平均。正式规则待HR审定。
+      绑定方案：{{ appliedPolicy.name }} V{{ appliedPolicy.version }}；按维度权重折算K，协同按双方评价权重合成。
     </NAlert>
     <NAlert v-if="lifecycleHint" type="warning" :bordered="false" class="mb">{{ lifecycleHint }}</NAlert>
     <NForm label-placement="top">
@@ -92,8 +95,8 @@
         <span v-else class="pm-secondary">本次仅确认评价系数，不手填百分制分数。</span>
       </NFormItem>
       <div v-if="evaluated" class="pm-rating-grid">
-        <NFormItem v-for="(dimension, index) in dimensions" :key="dimension" :label="dimension">
-          <NInputNumber v-model:value="values[index]" :min="80" :max="120" :step="5" />
+        <NFormItem v-for="(dimension, index) in appliedPolicy.dimensions" :key="dimension.id" :label="`${dimension.name}（${dimension.weight}%）`">
+          <NInputNumber v-model:value="values[index]" :min="dimension.min" :max="dimension.max" :step="1" />
         </NFormItem>
       </div>
       <NFormItem v-if="action === 'extend'" label="申请的新截止时间"><NDatePicker v-model:value="date" type="datetime" /></NFormItem>
@@ -105,7 +108,9 @@
               ? '进展记录（必填）'
               : action === 'comment'
                 ? '讨论内容（必填）'
-                : '原因 / 评价依据（必填）'
+                : action === 'extend'
+                  ? '延期原因（必填）'
+                  : '原因 / 评价依据（必填）'
         "
       >
         <NInput v-model:value="reason" type="textarea" :rows="4" maxlength="5000" show-count placeholder="请填写具体事实、成果或调整理由" />
@@ -120,7 +125,9 @@
     <template #footer>
       <div class="pm-dialog-actions">
         <NButton @click="emit('update:show', false)">取消</NButton>
-        <NButton type="primary" :disabled="!reason.trim()" @click="submit">确认{{ label }}</NButton>
+        <NButton type="primary" :disabled="!reason.trim() || (action === 'extend' && !date)" @click="submit">
+          {{ action === 'extend' ? '提交申请' : '确认' + label }}
+        </NButton>
       </div>
     </template>
   </NModal>

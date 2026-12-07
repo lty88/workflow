@@ -9,7 +9,7 @@ export const activityScopes: ReadonlyArray<{ value: ActivityScope; label: string
   { value: 'department', label: '部门' },
   { value: 'collaboration', label: '协同' },
 ]
-const privateActions = ['评价赋分', '提交协同评价', '反向评价需求方', '需求方贡献赋分']
+const privateActions = ['申请超时补救', '处理超时补救', '评价赋分', '提交协同评价', '反向评价需求方', '需求方贡献赋分']
 /**
  * 返回当前身份可见的单项工作动态，旁观成员只获得评价动作摘要，不获得评价内容。
  * @param state 当前绩效状态
@@ -21,7 +21,10 @@ export function visibleWorkHistory(state: DemoState, actor: Person, task: WorkIt
   if (!canViewWork(state, actor, task)) return []
   return task.history.map((entry) =>
     privateActions.includes(entry.action) && !canReadEvaluation(state, actor, task)
-      ? { ...entry, detail: '已完成评价处理，具体评价与积分仅向授权人员展示。' }
+      ? {
+          ...entry,
+          detail: entry.action.includes('补救') ? '已处理补救事项，具体原因和复核意见仅向授权人员展示。' : '已完成评价处理，具体评价与积分仅向授权人员展示。',
+        }
       : { ...entry }
   )
 }

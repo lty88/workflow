@@ -1,4 +1,5 @@
 <script setup lang="tsx">
+  import { policyFor } from '@/performance/policy'
   import { computed } from 'vue'
   import { NButton, NEmpty, NTag } from 'naive-ui'
   import { actionsFor, dateKey, isOverdue, metricFor, personName } from '@/performance/engine'
@@ -46,7 +47,10 @@
       .sort((a, b) => a.due.localeCompare(b.due))
       .slice(0, 5)
   )
-  const completion = computed(() => (own.value.length ? Math.round((done.value / own.value.length) * 100) : 0))
+  const completion = computed(() => {
+    const valid = own.value.filter((t) => !['cancelled', 'withdrawn'].includes(t.status))
+    return valid.length ? Math.round((valid.filter((t) => t.status === 'done').length / valid.length) * 100) : 0
+  })
 </script>
 <template>
   <section class="pm-hero">
@@ -130,7 +134,7 @@
       <div class="pm-score-detail" v-else>
         <div>
           <span>周期基础分</span>
-          <strong>100</strong>
+          <strong>{{ policyFor(state, actor.track).base }}</strong>
         </div>
         <div>
           <span>已生效加减分</span>
@@ -138,11 +142,7 @@
         </div>
       </div>
       <p class="pm-note">
-        {{
-          actor.track === 'research'
-            ? 'W 独立累计；演示 S = K × 100，五维等权。异常扣分单列，正式折算待 HR 审定。'
-            : '每一笔加减都能追溯到具体事项、原因和评分人。'
-        }}
+        {{ actor.track === 'research' ? score.explanation || '按绑定方案折算，工作量与百分制分列' : '每一笔加减都能追溯到具体事项、原因和评分人。' }}
       </p>
       <NButton block secondary type="primary" @click="emit('navigate', 'ledger')">查看积分明细</NButton>
     </section>

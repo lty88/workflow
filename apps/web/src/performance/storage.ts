@@ -1,3 +1,5 @@
+import { validateRemedies } from './remedy'
+import { validatePolicy, policyFactor, taskPolicy } from './policy'
 import type { DemoState } from './types'
 import { createDemoSeed, createCleanDemoSeed } from './seed'
 import { migrateOrganization } from './migration'
@@ -73,6 +75,12 @@ export function validateBackup(raw: unknown): DemoState {
     )
   )
     throw new Error('人员结构无效')
+  if (state.policies !== undefined) {
+    if (!Array.isArray(state.policies) || state.policies.length > 1000) throw new Error('方案列表无效')
+    state.policies.forEach(validatePolicy)
+  }
+  state.period.policies?.forEach(validatePolicy)
+  for (const task of state.tasks) if (task.policySnapshot) validatePolicy(task.policySnapshot)
   const seed = createDemoSeed()
   if (state.people.length !== seed.people.length || seed.people.some((p) => !state.people.some((q) => JSON.stringify(q) === JSON.stringify(p))))
     throw new Error('演示备份须保留初始组织和角色映射')
@@ -153,6 +161,22 @@ export function validateBackup(raw: unknown): DemoState {
   )
     throw new Error('任务结构或人员、目录引用无效')
   for (const t of state.tasks) {
+    if (t.scoringEnabled !== undefined && typeof t.scoringEnabled !== 'boolean') throw new Error('计分开关无效')
+    if (t.executionDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(t.executionDate)) throw new Error('执行日期无效')
+    if (
+      t.logs !== undefined &&
+      (!Array.isArray(t.logs) || t.logs.some((l) => !record(l) || !date(l.at) || !date(l.occurredAt) || !ids.has(l.by) || !text(l.text) || !number(l.progress)))
+    )
+      throw new Error('工作日志无效')
+    if (
+      t.nodes !== undefined &&
+      (!Array.isArray(t.nodes) ||
+        t.nodes.some(
+          (n) =>
+            !record(n) || !text(n.status) || (n.owner && !ids.has(n.owner)) || !date(n.enteredAt) || !date(n.due) || (n.leftAt !== undefined && !date(n.leftAt))
+        ))
+    )
+      throw new Error('节点责任记录无效')
     if (t.approvalRequired !== undefined && typeof t.approvalRequired !== 'boolean') throw new Error('工作审批选项无效')
     if (t.reminderHours !== undefined && (!number(t.reminderHours) || t.reminderHours < 1 || t.reminderHours > 168)) throw new Error('工作提醒规则快照无效')
     if (
@@ -222,8 +246,8 @@ export function validateBackup(raw: unknown): DemoState {
           !ids.has(e.by) ||
           !['requester', 'provider'].includes(e.side) ||
           !Array.isArray(e.values) ||
-          e.values.length !== 5 ||
-          e.values.some((v) => !number(v) || v < 80 || v > 120) ||
+          e.values.length !== taskPolicy(t).dimensions.length ||
+          e.values.some((v, i) => !number(v) || v < taskPolicy(t).dimensions[i]!.min || v > taskPolicy(t).dimensions[i]!.max) ||
           !text(e.reason)
       )
     )
@@ -233,8 +257,10 @@ export function validateBackup(raw: unknown): DemoState {
       (!record(t.extension) ||
         !date(t.extension.due) ||
         !date(t.extension.original) ||
+        (t.extension.at !== undefined && !date(t.extension.at)) ||
         !text(t.extension.reason) ||
-        !['pending', 'approved', 'rejected'].includes(t.extension.status))
+        !['pending', 'approved', 'rejected', 'cancelled'].includes(t.extension.status) ||
+        (t.extension.closedAt !== undefined && !date(t.extension.closedAt)))
     )
       throw new Error('延期结构无效')
     if (
@@ -242,8 +268,8 @@ export function validateBackup(raw: unknown): DemoState {
       (!record(t.reverse) ||
         !ids.has(t.reverse.by) ||
         !Array.isArray(t.reverse.values) ||
-        t.reverse.values.length !== 5 ||
-        t.reverse.values.some((v) => !number(v) || v < 80 || v > 120) ||
+        t.reverse.values.length !== taskPolicy(t).dimensions.length ||
+        t.reverse.values.some((v, i) => !number(v) || v < taskPolicy(t).dimensions[i]!.min || v > taskPolicy(t).dimensions[i]!.max) ||
         !text(t.reverse.reason) ||
         typeof t.reverse.scored !== 'boolean')
     )
@@ -263,7 +289,7 @@ export function validateBackup(raw: unknown): DemoState {
         !text(e.reason) ||
         !text(e.by) ||
         !date(e.at) ||
-        e.period !== '2026-12' ||
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(e.period) ||
         !number(e.ruleVersion) ||
         !text(e.key)
     )
@@ -342,7 +368,7 @@ export function validateBackup(raw: unknown): DemoState {
   )
     throw new Error('演示规则参数无效')
   if (
-    state.period.month !== '2026-12' ||
+    !/^\d{4}-(0[1-9]|1[0-2])$/.test(state.period.month) ||
     !['open', 'review', 'sealed'].includes(state.period.status) ||
     !Array.isArray(state.period.confirmations) ||
     state.period.confirmations.some((id) => !ids.has(id)) ||
@@ -373,6 +399,22 @@ export function validateBackup(raw: unknown): DemoState {
     )
   )
     throw new Error('历史快照结构无效')
+  if (state.periods !== undefined) {
+    if (!record(state.periods) || Object.keys(state.periods).length > 240) throw new Error('历史周期列表无效')
+    for (const [month, period] of Object.entries(state.periods)) {
+      if (
+        !/^\d{4}-(0[1-9]|1[0-2])$/.test(month) ||
+        period.month !== month ||
+        !['open', 'review', 'sealed'].includes(period.status) ||
+        !Array.isArray(period.confirmations) ||
+        period.confirmations.some((id) => !ids.has(id)) ||
+        !Array.isArray(period.snapshots)
+      )
+        throw new Error('历史周期结构无效')
+      period.policies?.forEach(validatePolicy)
+    }
+  }
+  validateRemedies(state)
   return structuredClone(state)
 }
 /**
@@ -389,20 +431,9 @@ export function loadDemo(): { state: DemoState; warning: string; notice?: string
     }
     const parsed = JSON.parse(value)
     const state = validateBackup(parsed)
-    if (state.testMode !== 'clean-v1') {
-      const drafts: Record<string, string> = {}
-      for (const person of state.people) {
-        const key = `workflow:performance-draft:${person.id}`
-        const draft = localStorage.getItem(key)
-        if (draft) drafts[key] = draft
-      }
-      if (!localStorage.getItem(CLEAN_BACKUP_KEY)) localStorage.setItem(CLEAN_BACKUP_KEY, value)
-      if (!localStorage.getItem(`${CLEAN_BACKUP_KEY}:drafts`)) localStorage.setItem(`${CLEAN_BACKUP_KEY}:drafts`, JSON.stringify(drafts))
-      const clean = createCleanDemoSeed(state)
-      saveDemo(clean)
-      for (const person of state.people) localStorage.removeItem(`workflow:performance-draft:${person.id}`)
-      return { state: clean, warning: '', notice: '已进入空白测试环境：组织、账号及配置保留，工作与关联测试记录已清空。' }
-    }
+    // 本轮升级只备份和保留用户记录，不再执行历史首次清理。
+    if (!localStorage.getItem('workflow:performance-demo:before-v05')) localStorage.setItem('workflow:performance-demo:before-v05', value)
+    state.testMode = 'clean-v1'
     if ([1, 2, 3].includes(parsed.schema)) {
       try {
         const backupKey = `workflow:performance-demo:before-schema-${parsed.schema}-to-v4`

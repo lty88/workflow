@@ -17,6 +17,10 @@ let checks = 0
 async function moduleUrl(file, replacements = {}) {
   let source = await readFile(file, 'utf8')
   for (const [from, to] of Object.entries(replacements)) source = source.replaceAll(`from '${from}'`, `from '${to}'`)
+  if (source.includes("from './policy'") && !replacements['./policy'])
+    source = source.replaceAll("from './policy'", `from '${await moduleUrl(resolve(dirname(file), 'policy.ts'))}'`)
+  if (source.includes("from './remedy'")) source = source.replaceAll("from './remedy'", `from '${await moduleUrl(resolve(dirname(file), 'remedy.ts'))}'`)
+  if (source.includes("from './period'")) source = source.replaceAll("from './period'", `from '${await moduleUrl(resolve(dirname(file), 'period.ts'))}'`)
   const result = ts.transpileModule(source, {
     compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true },
     reportDiagnostics: true,
@@ -167,11 +171,11 @@ await check('自发与市场：上级确认、计划生成、成果提交', () =
   assert.throws(() => execute(s, 'yun', { type: 'approve-self', id: self }))
   s = execute(s, 'chen', { type: 'approve-self', id: self })
   assert.equal(task(s, self).status, 'active')
-  s = execute(s, 'su', { type: 'create', draft: draft({ kind: 'plan', catalogId: 'c4', points: 0, owners: [] }) })
+  s = execute(s, 'su', { type: 'create', draft: draft({ kind: 'plan', catalogId: 'c4', points: 0, owners: [], executionDate: '2026-12-02' }) })
   const plan = s.tasks.at(-1).id
   assert.equal(task(s, plan).owner, 'su')
   s = execute(s, 'su', { type: 'submit', id: plan, text: '已跟进并记录结果', files: [] })
-  assert.equal(task(s, plan).status, 'submitted')
+  assert.equal(task(s, plan).status, 'done')
 })
 await check('跨部门：接收、双向评价、双方均值、执行方与需求方分别入账', () => {
   let s = createDemoSeed()
@@ -200,7 +204,8 @@ await check('延期：节点前申请、审批通过更新、拒绝保持原期�
   s = execute(s, 'chen', { type: 'decide-extension', id: 'P001', approve: true, reason: '同意顺延' })
   assert.equal(task(s, 'P001').due, '2026-12-06T18:00:00+08:00')
   assert.equal(task(s, 'P001').originalDue, original)
-  assert.throws(() => execute(s, 'su', { type: 'extend', id: 'P009', due: '2026-12-06T18:00:00+08:00', reason: '逾期申请' }))
+  const late = execute(s, 'su', { type: 'extend', id: 'P009', due: '2026-12-06T18:00:00+08:00', reason: '逾期补救申请' })
+  assert.equal(task(late, 'P009').extension.status, 'pending')
 })
 await check('生成与超时：日周月去重、按差额计扣、规则快照、验收不扣执行人', () => {
   let s = execute(createDemoSeed(), 'luo', { type: 'generate' })
@@ -505,7 +510,11 @@ await check('边界保护：原因必填、封账与核对只读、过期不重�
   for (const status of ['sealed', 'review']) {
     const locked = structuredClone(state)
     locked.period.status = status
-    for (const type of ['delete', 'reissue']) assert.throws(() => execute(locked, 'lin', { type, id, reason: '周期只读' }))
+    for (const type of ['delete', 'reissue']) {
+      if (status === 'review' && type === 'delete')
+        assert.ok(execute(locked, 'lin', { type, id, reason: '核对期清理未计分误建' }).tasks.find((t) => t.id === id).deletion)
+      else assert.throws(() => execute(locked, 'lin', { type, id, reason: '周期只读' }))
+    }
   }
   const corrupt = createDemoSeed()
   task(corrupt, 'P010').deletion = { at: corrupt.clock, by: 'chen', reason: '非法隐藏已计分成果' }
@@ -513,32 +522,24 @@ await check('边界保护：原因必填、封账与核对只读、过期不重�
   const stopped = execute(state, 'luo', { type: 'advance' })
   assert.ok(!stopped.ledger.some((entry) => entry.taskId === id))
 })
-await check('空白测试：一次性清除工作及全部关联记录，保留组织配置和清理前备份', () => {
+await check('V0.5升级：完整备份且保留工作、封账及草稿，不再自动清理', () => {
   const original = createSampleSeed()
-  original.rules.dailyPenalty = 2
   original.period.status = 'sealed'
   const text = JSON.stringify(original)
-  const draftKey = 'workflow:performance-draft:lin'
   const memory = new Map([
     [STORAGE_KEY, text],
-    [draftKey, '待清理草稿'],
-    ['unrelated:business', '其他业务保留'],
+    ['workflow:performance-draft:lin', '保留草稿'],
   ])
   globalThis.localStorage = { getItem: (k) => memory.get(k) || null, setItem: (k, v) => memory.set(k, v), removeItem: (k) => memory.delete(k) }
   const loaded = loadDemo()
   assert.equal(loaded.warning, '')
-  for (const key of ['tasks', 'ledger', 'appeals', 'notices']) assert.deepEqual(loaded.state[key], [])
-  assert.equal(loaded.state.period.status, 'open')
-  assert.deepEqual(loaded.state.period.snapshots, [])
-  assert.deepEqual(loaded.state.period.confirmations, [])
-  for (const key of ['people', 'departments', 'catalogs', 'templates', 'rules']) assert.deepEqual(loaded.state[key], original[key])
-  assert.equal(memory.get('workflow:performance-demo:before-clean-v1'), text)
-  assert.equal(memory.has(draftKey), false)
-  assert.equal(memory.get('unrelated:business'), '其他业务保留')
-  const created = execute(loaded.state, 'lin', { type: 'create', draft: draft({ kind: 'self', owners: [], title: '用户从头发起的第一条工作' }) })
-  saveDemo(created)
-  assert.deepEqual(loadDemo().state, created)
-  assert.equal(loadDemo().state.tasks.length, 1)
+  assert.deepEqual(loaded.state.tasks, original.tasks)
+  assert.deepEqual(loaded.state.ledger, original.ledger)
+  assert.equal(loaded.state.period.status, 'sealed')
+  assert.equal(memory.get('workflow:performance-demo:before-v05'), text)
+  assert.equal(memory.get('workflow:performance-draft:lin'), '保留草稿')
+  saveDemo(loaded.state)
+  assert.deepEqual(loadDemo().state, loaded.state)
 })
 await check('空白持久化：新浏览器不生成样例，主动导入旧备份后刷新不再自动清除', async () => {
   const memory = new Map()

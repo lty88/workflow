@@ -1,16 +1,34 @@
 <script setup lang="tsx">
-  import { computed } from 'vue'
-  import { NAlert, NButton, NEmpty, NTag } from 'naive-ui'
+  import { computed, ref } from 'vue'
+  import { useMediaQuery } from '@vueuse/core'
+  import { NAlert, NButton, NEmpty, NTag, NInput, NInputNumber, NDatePicker, NSteps, NStep } from 'naive-ui'
   import { metricFor, settlementIssues } from '@/performance/engine'
   import type { DemoState, DemoCommand } from '@/performance/types'
   const props = defineProps<{ state: DemoState }>()
   const emit = defineEmits<{ run: [command: DemoCommand]; export: [] }>()
   const issues = computed(() => settlementIssues(props.state))
   const metrics = computed(() => props.state.people.filter((p) => p.active && p.role === 'employee').map((p) => metricFor(props.state, p.id)))
+  const clock = ref<number | null>(Date.parse(props.state.clock))
+  const month = ref(props.state.period.month)
+  const isNarrow = useMediaQuery('(max-width: 640px)')
   const steps = ['过程记录', '缺项校验', '员工核对', '审定封账']
   const step = computed(() => (props.state.period.status === 'sealed' ? 3 : props.state.period.status === 'review' ? 2 : 1))
 </script>
 <template>
+  <section class="pm-panel">
+    <h2>多周期管理</h2>
+    <p>选择月份核对历史或开启新月份，演示时间仍由「推进一天」控制。封账保留旧版本，切回时钟所在月继续处理新工作。</p>
+    <div class="gap">
+      <NInput v-model:value="month" placeholder="YYYY-MM" style="width: 180px" />
+      <NButton @click="emit('run', { type: 'select-period', month })">查看/开启月份</NButton>
+      <NButton @click="emit('run', { type: 'select-period', month: new Date(new Date(state.clock).getTime() + 8 * 3600000).toISOString().slice(0, 7) })">
+        返回时钟所在月
+      </NButton>
+      <NButton @click="emit('run', { type: 'advance' })">推进一天</NButton>
+      <NDatePicker v-model:value="clock" type="datetime" />
+      <NButton :disabled="!clock" @click="clock && emit('run', { type: 'set-clock', at: new Date(clock).toISOString() })">推进至所选时间</NButton>
+    </div>
+  </section>
   <section class="pm-panel">
     <div class="pm-panel-heading">
       <div>
@@ -21,11 +39,10 @@
         {{ { open: '记录中', review: '员工核对中', sealed: '已封账' }[state.period.status] }}
       </NTag>
     </div>
-    <div class="pm-settlement-steps">
-      <div v-for="(label, index) in steps" :key="label" :class="{ current: index === step, passed: index < step }">
-        <span>{{ index < step ? '✓' : index + 1 }}</span>
-        {{ label }}
-      </div>
+    <div class="pm-settlement-progress">
+      <NSteps :current="step + 1" :status="state.period.status === 'sealed' ? 'finish' : 'process'" :vertical="isNarrow" size="small">
+        <NStep v-for="label in steps" :key="label" :title="label" />
+      </NSteps>
     </div>
     <div class="gap">
       <NButton v-if="state.period.status === 'open'" type="primary" @click="emit('run', { type: 'begin-review' })">开始员工核对</NButton>

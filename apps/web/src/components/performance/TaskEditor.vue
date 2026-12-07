@@ -1,7 +1,8 @@
 <script setup lang="tsx">
   import { computed, ref, watch } from 'vue'
-  import { NAlert, NButton, NDatePicker, NForm, NFormItem, NInput, NInputNumber, NModal, NSelect, NRadioGroup, NRadioButton } from 'naive-ui'
+  import { NAlert, NButton, NDatePicker, NForm, NFormItem, NInput, NInputNumber, NModal, NSelect, NRadioGroup, NRadioButton, NSwitch } from 'naive-ui'
   import { dateKey } from '@/performance/engine'
+  import { policyFor } from '@/performance/policy'
   import { kindLabels } from '@/performance/seed'
   import { accessibleProjects } from '@/performance/collaboration'
   import type { DemoState, Person, TaskDraft, WorkKind } from '@/performance/types'
@@ -55,6 +56,7 @@
     { value: 'department', label: '归属部门成员可见' },
     ...(form.value.projectId ? [{ value: 'project', label: '项目组全体成员可见' }] : []),
   ])
+  const policy = computed(() => policyFor(props.state, props.actor.track, dateKey(props.state.clock).slice(0, 7)))
   const due = computed({ get: () => new Date(form.value.due).getTime(), set: setDue })
   /**
    * 根据当前身份及生效目录生成默认免审批的自发工作草案，使目录默认工作量实际进入表单。
@@ -67,6 +69,7 @@
       props.state.catalogs.find((item) => item.active !== false && (item.track === props.actor.track || item.track === 'all'))
     return {
       title: '',
+      scoringEnabled: true,
       approvalRequired: false,
       projectId: '',
       visibility: 'participants',
@@ -176,9 +179,21 @@
           />
         </NFormItem>
       </div>
+      <NFormItem label="是否参与积分评价">
+        <NSwitch v-model:value="form.scoringEnabled" />
+        <span class="pm-note">关闭后仅记录工作，不要求积分目录，不生成积分。</span>
+      </NFormItem>
+      <NFormItem v-if="form.kind === 'plan'" label="计划执行日期 YYYY-MM-DD">
+        <NInput v-model:value="form.executionDate" placeholder="不填则按截止日期" />
+        <p>计划提交与执行结果分别留时间戳；执行日前仅查看计划。</p>
+      </NFormItem>
+      <NFormItem v-if="form.kind === 'collaboration'" label="提供方部门（可先不选执行人，接收后分派）">
+        <NSelect v-model:value="form.department" :options="departmentOptions.filter((d) => d.value !== actor.department)" />
+      </NFormItem>
+      <NAlert v-if="form.kind === 'self' && policy.selfApproval === 'required'" type="warning">本条线HR方案要求领导确认，提交后按制度进入待确认。</NAlert>
       <NFormItem v-if="form.kind === 'self'" label="是否需要领导审批">
         <div>
-          <NRadioGroup v-model:value="form.approvalRequired" aria-label="是否需要领导审批">
+          <NRadioGroup :disabled="policy.selfApproval === 'required'" v-model:value="form.approvalRequired" aria-label="是否需要领导审批">
             <NRadioButton :value="false">不需要（默认）</NRadioButton>
             <NRadioButton :value="true">需要领导审批</NRadioButton>
           </NRadioGroup>
@@ -213,8 +228,12 @@
           <NSelect v-model:value="form.department" :options="departmentOptions" />
         </NFormItem>
         <NFormItem label="截止时间（按本机日期组件显示）"><NDatePicker v-model:value="due" type="datetime" clearable /></NFormItem>
-        <NFormItem label="积分目录"><NSelect :value="form.catalogId" :options="catalogOptions" @update:value="changeCatalog" /></NFormItem>
-        <NFormItem label="工作量预算（非百分制加分）"><NInputNumber v-model:value="form.points" :min="0" :max="100" /></NFormItem>
+        <NFormItem v-if="form.scoringEnabled !== false" label="积分目录">
+          <NSelect :value="form.catalogId" :options="catalogOptions" @update:value="changeCatalog" />
+        </NFormItem>
+        <NFormItem v-if="form.scoringEnabled !== false" label="工作量预算（非百分制加分）">
+          <NInputNumber v-model:value="form.points" :min="0" :max="100" />
+        </NFormItem>
       </div>
     </NForm>
     <template #footer>

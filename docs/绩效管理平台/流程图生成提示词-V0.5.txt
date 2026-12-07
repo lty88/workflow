@@ -1,0 +1,74 @@
+Mode: built-in image_gen
+Purpose: 更新当前Demo图片版业务流程图，保留旧版横向四栏风格。
+Use case: infographic-diagram / productivity-visual.
+Update the referenced Chinese performance-management workflow infographic for the CURRENT V0.5 frontend Demo. Reference image is a style/composition reference and old version, not authority for old text. Produce ONE polished, clear, wide landscape raster infographic, roughly 2:1, high resolution, crisp readable simplified Chinese typography, white background, dark navy title, four numbered pastel columns blue/blue/orange/green, simple flat blue/orange/green icons, consistent rounded boxes, generous spacing. Similar polished style as reference but redesign layout enough to fit updated content. No tiny illegible text; simplify labels and avoid dense paragraphs. Accurate arrows are more important than decoration.
+
+Exact main title: “绩效管理平台 · 业务流程”
+Subtitle: “员工工作过程管理与积分评价｜让每一项工作有痕迹、有进度、有依据”
+Small top-right badge: “V0.5 · 当前 Demo”
+
+Four equal-width main columns left to right, arrows between column headers only for global sequence, local flow connectors only within each column (avoid crowded cross-column wiring):
+
+01 “配置与授权”
+role “HR / 授权管理者”
+Box1 “组织与权限” / “部门、上级、分管及项目组”
+Box2 “考核方案与量表” / “基础分、维度、系数、公式、权重可配置”
+Box3 “试算 → 发布 → 按期生效” / “新事项用新版本，旧事项保留快照”
+Box4 “目录、模板与节点规则” / “验收类型、时限、提醒及超期处理”
+Below short note: “已有账本月份：新方案选未来月份生效”
+Arrow Box1 to2 to3 to4 suitable conceptual sequence (configuration source not strict work order).
+
+02 “工作申报与承接”
+role “员工 / 发起人 / 提供方主管”
+Show four parallel source cards, each with a blue numbered mini icon, NOT sequentially chained:
+A “员工自行申报” / green badge “默认免审批” / “员工可选审批，HR可按条线强制确认”
+B “领导指派 / 大厅领取”
+C “市场计划” / “先交计划 → 到执行日办事 → 提交结果” / “计划、结果分别留时间戳”
+D “HR周期模板” / “生成日 / 周 / 月待办”
+A lower prominent compact toggle-shaped card “是否参与积分评价？” / “可关闭：只记工作，不要求积分目录”
+Footer note “项目组可选，不建项目也能记录工作”
+Sources converge visually to execution stage via right-facing arrow at column boundary, not into evaluation directly.
+
+03 “执行、验收与协同”
+role “负责人 / 执行人 / 协同成员”
+Vertical main flow:
+“记录日志与进度”
+↓
+“提交成果与佐证”
+↓ decision-style small split “按绑定方案选择”
+left green path “免验收 → 完成留档”
+right blue path “需验收 → 责任人验收”
+From right path orange dashed return arrow labeled “退回补充” to “记录日志与进度”.
+Small explicit note under paths “不计分的协同仍须验收”
+Then lower distinct inset (not mistaken as part of main chain), title “跨部门协同”
+“需求方发起 → 提供方接收”
+“分派 / 领取 → 交付 → 需求方验收”
+Important lower caption “节点责任独立：提交后不再计执行段超时”
+No arrows suggesting exempt self work must go through leader acceptance.
+
+04 “评价、积分与归档”
+role “主管 / 员工 / HR”
+Top green box “工作完成留痕” / “完成不自动加分”
+A short branch from that box:
+gray small terminal “不计分：仅留档”
+blue dashed OPTIONAL path labeled “按制度评价” to next box:
+“按责任评价与赋分” / “协同：双方评价、反评及上级确认”
+↓
+“积分账本可追溯” / “W 工作量 · I 折算量 · K 系数 · Δ 调整 · S 分数”
+↓
+“员工核对 → 申诉复核 → HR封账”
+↓
+“月度出账 / 季度、半年回顾” / “年度事实小结，缺月待核定”
+Footer note “跨月继续工作；历史封账版本保留”
+Avoid diagram implying non-scoring work enters rating, all completed work must be approved, or a single fixed rating formula.
+
+Below four columns, 3 full-width slim ribbons:
+1 shield icon “权限贯穿全流程” / “本人、部门、项目与协同按授权可见；个人评价与积分单独授权”
+2 clock icon “节点提醒与延期” / “默认超期只提醒，可按制度启用扣分；延期与变更全程留痕”
+3 dashboard icon “工作台动态与周期回顾” / “统一记录、列表 / 看板、授权动态；W / I / K / Δ / S 分列展示”
+
+At very bottom a small muted pale-orange status bar with readable text:
+“待补齐：岗位 / 个人方案匹配、工作日历、非等额贡献、正式考核表映射”
+Small adjacent note “纯前端本地保存 · 演示时钟触发提醒”
+Keep this visually subordinate but legible; do NOT claim these planned features are complete.
+All text semantically exact, no hallucinated extra features, no salary or bonus payouts, no 100 or60/40 hardcoded formulas. No watermark.

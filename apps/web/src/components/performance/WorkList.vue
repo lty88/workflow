@@ -1,12 +1,15 @@
 <script setup lang="tsx">
+  import WorkBoard from './WorkBoard.vue'
+  import WorkRowActions from './WorkRowActions.vue'
   import { computed, ref } from 'vue'
   import { NButton, NDataTable, NInput, NSelect, NTag } from 'naive-ui'
   import type { DataTableColumns } from 'naive-ui'
   import { dateKey, isOverdue, personName } from '@/performance/engine'
   import { kindLabels, statusLabels } from '@/performance/seed'
-  import type { DemoState, WorkItem } from '@/performance/types'
-  const props = defineProps<{ state: DemoState; tasks: WorkItem[]; title?: string; hall?: boolean }>()
-  const emit = defineEmits<{ open: [id: string] }>()
+  import type { DemoState, Person, WorkItem } from '@/performance/types'
+  const props = defineProps<{ state: DemoState; actor: Person; tasks: WorkItem[]; title?: string; hall?: boolean }>()
+  const emit = defineEmits<{ open: [id: string]; action: [id: string, value: string, label: string] }>()
+  const board = ref(false)
   const search = ref('')
   const status = ref<string | null>(null)
   const kind = ref<string | null>(null)
@@ -26,6 +29,15 @@
    */
   function open(id: string): void {
     emit('open', id)
+  }
+  /**
+   * 转发所选工作的行操作，由父容器校验并弹出确认表单。
+   * @param id 工作标识
+   * @param value 动作码
+   * @param label 动作名称
+   */
+  function requestAction(id: string, value: string, label: string): void {
+    emit('action', id, value, label)
   }
   /**
    * 将状态转换为语义颜色。
@@ -80,7 +92,7 @@
   function renderStatus(row: WorkItem) {
     return (
       <NTag type={tone(row)} size="small" bordered={false}>
-        {isOverdue(props.state, row) ? '已超时' : statusLabels[row.status]}
+        {isOverdue(props.state, row) ? '已逾期' : statusLabels[row.status]}
       </NTag>
     )
   }
@@ -108,16 +120,12 @@
     return <span class={{ 'pm-danger': isOverdue(props.state, row) }}>{dateKey(row.due)}</span>
   }
   /**
-   * 渲染打开详情操作。
+   * 渲染详情及当前身份有权执行的撤回、删除等行操作。
    * @param row 工作事项
-   * @returns 操作按钮
+   * @returns 与详情权限一致的操作按钮组
    */
   function renderAction(row: WorkItem) {
-    return (
-      <NButton size="small" secondary type="primary" onClick={/** 查看所选事项。 */ () => open(row.id)}>
-        {props.hall ? '查看并领取' : '查看详情'}
-      </NButton>
-    )
+    return <WorkRowActions state={props.state} actor={props.actor} task={row} hall={props.hall} onOpen={open} onAction={requestAction} />
   }
   const columns: DataTableColumns<WorkItem> = [
     { title: '工作事项', key: 'title', minWidth: 260, render: renderTitle },
@@ -125,7 +133,7 @@
     { title: '状态', key: 'status', width: 110, render: renderStatus },
     { title: '完成进度', key: 'progress', width: 155, render: renderProgress },
     { title: '截止日期', key: 'due', width: 125, render: renderDue },
-    { title: '操作', key: 'actions', width: 115, render: renderAction },
+    { title: '操作', key: 'actions', width: 250, fixed: 'right', render: renderAction },
   ]
   /**
    * 提供稳定行标识，避免筛选时复用错误行。
@@ -144,11 +152,16 @@
         <span class="pm-secondary">{{ filtered.length }} 项工作 · 同一份记录，贯穿执行与评价</span>
       </div>
     </div>
+    <div class="gap mb">
+      <NButton :type="!board ? 'primary' : 'default'" @click="board = false">列表</NButton>
+      <NButton :type="board ? 'primary' : 'default'" @click="board = true">看板</NButton>
+    </div>
     <div class="pm-filters">
       <NInput v-model:value="search" clearable placeholder="搜索工作名称、编号或负责人" aria-label="搜索工作" />
       <NSelect v-model:value="kind" clearable :options="kindOptions" placeholder="全部类型" aria-label="工作类型" />
       <NSelect v-model:value="status" clearable :options="statusOptions" placeholder="全部状态" aria-label="工作状态" />
     </div>
-    <NDataTable :columns="columns" :data="filtered" :row-key="rowKey" :pagination="{ pageSize: 8 }" :bordered="false" :scroll-x="920" />
+    <WorkBoard v-if="board" :tasks="filtered" :state="state" :actor="actor" :hall="hall" @open="open" @action="requestAction" />
+    <NDataTable v-else :columns="columns" :data="filtered" :row-key="rowKey" :pagination="{ pageSize: 8 }" :bordered="false" :scroll-x="1035" />
   </section>
 </template>

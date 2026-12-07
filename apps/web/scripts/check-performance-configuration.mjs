@@ -13,6 +13,10 @@ const web = resolve(process.argv[2] || resolve(dirname(fileURLToPath(import.meta
 async function moduleUrl(file, replacements = {}) {
   let source = await readFile(file, 'utf8')
   for (const [from, to] of Object.entries(replacements)) source = source.replaceAll(`from '${from}'`, `from '${to}'`)
+  if (source.includes("from './policy'") && !replacements['./policy'])
+    source = source.replaceAll("from './policy'", `from '${await moduleUrl(resolve(dirname(file), 'policy.ts'))}'`)
+  if (source.includes("from './remedy'")) source = source.replaceAll("from './remedy'", `from '${await moduleUrl(resolve(dirname(file), 'remedy.ts'))}'`)
+  if (source.includes("from './period'")) source = source.replaceAll("from './period'", `from '${await moduleUrl(resolve(dirname(file), 'period.ts'))}'`)
   return `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true } }).outputText).toString('base64')}`
 }
 const seedUrl = await moduleUrl(resolve(web, 'src/performance/seed.ts'))
@@ -110,14 +114,14 @@ await check('目录发布：新增编辑启停、版本递增和发布记录，�
 })
 await check('目录快照：改区间后旧工作仍按旧区间评分，新工作按新版本', () => {
   let state = createCleanDemoSeed()
-  state = execute(state, 'su', { type: 'create', draft: draft({ kind: 'plan', owners: [], department: '市场运营部', catalogId: 'c4', points: 0 }) })
+  state = execute(state, 'zhou', { type: 'create', draft: draft({ kind: 'project', owners: ['su'], department: '市场运营部', catalogId: 'c4', points: 0 }) })
   const old = state.tasks.at(-1).id
   state = execute(state, 'luo', { type: 'catalog', catalog: { ...catalog(state, 'c4'), max: 5, active: true }, expectedVersion: 1 })
   assert.equal(task(state, old).catalogSnapshot.max, 20)
   state = execute(state, 'su', { type: 'submit', id: old, text: '旧版交付', files: [] })
   state = execute(state, 'zhou', { type: 'accept', id: old })
   state = execute(state, 'zhou', { type: 'score', id: old, amount: 10, values, reason: '旧区间允许10分' })
-  state = execute(state, 'su', { type: 'create', draft: draft({ kind: 'plan', owners: [], department: '市场运营部', catalogId: 'c4', points: 0 }) })
+  state = execute(state, 'zhou', { type: 'create', draft: draft({ kind: 'project', owners: ['su'], department: '市场运营部', catalogId: 'c4', points: 0 }) })
   const current = state.tasks.at(-1).id
   assert.equal(task(state, current).catalogSnapshot.version, 2)
   state = execute(state, 'su', { type: 'submit', id: current, text: '新版交付', files: [] })
@@ -231,7 +235,7 @@ await check('配置界面：目录与模板有编辑启停，提醒有预览，�
   const catalogUi = await readFile(resolve(web, 'src/components/performance/CatalogSettings.vue'), 'utf8')
   const rulesUi = await readFile(resolve(web, 'src/components/performance/RulesSettings.vue'), 'utf8')
   const taskUi = await readFile(resolve(web, 'src/components/performance/TaskEditor.vue'), 'utf8')
-  assert.ok(settings.includes('制度说明（只读）') && settings.includes('ConfigurationHistory'))
+  assert.ok(settings.includes('考核方案与量表') && settings.includes('ConfigurationHistory'))
   assert.ok(!settings.includes('只读示例目录'))
   assert.ok(catalogUi.includes('新增目录') && catalogUi.includes('expectedVersion'))
   assert.ok(rulesUi.includes('reminderHours') && rulesUi.includes('本次发布效果'))

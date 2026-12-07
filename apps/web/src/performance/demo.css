@@ -667,10 +667,23 @@
   color: #8a97ab;
   font-size: 12px;
 }
+/* 浮层由 Naive UI 挂在弹窗根节点内；根节点不裁剪，仅正文滚动。 */
 .pm-modal {
   max-width: calc(100vw - 32px);
   max-height: 92vh;
+  max-height: 92dvh;
+  overflow: visible;
+}
+.pm-modal > .n-card-content {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.pm-modal > .n-card-header,
+.pm-modal > .n-card__footer,
+.pm-modal > .n-card__action {
+  flex-shrink: 0;
 }
 .pm-form-grid {
   display: grid;
@@ -890,36 +903,8 @@
   font-size: 13px;
   line-height: 1.8;
 }
-.pm-settlement-steps {
-  display: flex;
-  justify-content: space-around;
+.pm-settlement-progress {
   padding: 20px 0 35px;
-  font-size: 14px;
-}
-.pm-settlement-steps > div {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #8491a5;
-}
-.pm-settlement-steps span {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  background: #f0f3f8;
-  border-radius: 50%;
-}
-.pm-settlement-steps .current {
-  color: #235de9;
-}
-.pm-settlement-steps .current span {
-  background: #235de9;
-  color: white;
-}
-.pm-settlement-steps .passed span {
-  color: #3b9a80;
-  background: #edf7f3;
 }
 .pm-issue-list {
   padding: 0;
@@ -1244,14 +1229,6 @@
   }
   .pm-rating-grid {
     grid-template-columns: 1fr 1fr;
-  }
-  .pm-settlement-steps {
-    gap: 10px;
-    flex-wrap: wrap;
-    justify-content: flex-start;
-  }
-  .pm-settlement-steps > div {
-    min-width: 43%;
   }
   .pm-tool-actions {
     grid-template-columns: 1fr;

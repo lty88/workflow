@@ -13,6 +13,10 @@ const web = resolve(process.argv[2] || resolve(dirname(fileURLToPath(import.meta
 async function moduleUrl(file, replacements = {}) {
   let source = await readFile(file, 'utf8')
   for (const [from, to] of Object.entries(replacements)) source = source.replaceAll(`from '${from}'`, `from '${to}'`)
+  if (source.includes("from './policy'") && !replacements['./policy'])
+    source = source.replaceAll("from './policy'", `from '${await moduleUrl(resolve(dirname(file), 'policy.ts'))}'`)
+  if (source.includes("from './remedy'")) source = source.replaceAll("from './remedy'", `from '${await moduleUrl(resolve(dirname(file), 'remedy.ts'))}'`)
+  if (source.includes("from './period'")) source = source.replaceAll("from './period'", `from '${await moduleUrl(resolve(dirname(file), 'period.ts'))}'`)
   return `data:text/javascript;base64,${Buffer.from(ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true } }).outputText).toString('base64')}`
 }
 const seedUrl = await moduleUrl(resolve(web, 'src/performance/seed.ts'))

@@ -7,7 +7,7 @@
   import ProjectGroupEditor from './ProjectGroupEditor.vue'
   import WorkList from './WorkList.vue'
   const props = defineProps<{ state: DemoState; actor: Person }>()
-  const emit = defineEmits<{ run: [command: DemoCommand, onSuccess: () => void]; open: [id: string] }>()
+  const emit = defineEmits<{ run: [command: DemoCommand, onSuccess: () => void]; open: [id: string]; action: [id: string, value: string, label: string] }>()
   const editor = ref(false)
   const editingProject = ref<ProjectGroup | null>(null)
   const selectedId = ref('')
@@ -18,6 +18,15 @@
   )
   const selected = computed(() => filtered.value.find((project) => project.id === selectedId.value) || filtered.value[0] || null)
   const works = computed(() => (selected.value ? projectWork(selected.value.id) : []))
+  /**
+   * 将项目工作行操作交给工作区统一校验和确认。
+   * @param id 工作标识
+   * @param value 动作码
+   * @param label 动作名称
+   */
+  function requestAction(id: string, value: string, label: string): void {
+    emit('action', id, value, label)
+  }
   /**
    * 返回项目内当前身份有权查看的工作，不泄露私有工作数量。
    * @param id 项目组标识
@@ -109,7 +118,7 @@
         </div>
         <p class="pm-note">成员按共享范围查看工作、进展和讨论；办理及个人积分仍按原权限。</p>
       </section>
-      <WorkList :state="state" :tasks="works" title="项目内授权工作" @open="emit('open', $event)" />
+      <WorkList :state="state" :actor="actor" :tasks="works" title="项目内授权工作" @open="emit('open', $event)" @action="requestAction" />
     </div>
     <section v-else class="pm-panel"><NEmpty description="在左侧选择项目组，即可查看成员和相关工作" class="pm-stream-empty" /></section>
   </div>

@@ -1,3 +1,5 @@
+import type { OverdueRemedy } from './remedy-types'
+import type { PerformancePolicy, WorkLog, ResponsibilityNode } from './policy-types'
 export type Role = 'employee' | 'manager' | 'leader' | 'gm' | 'hr'
 export type Track = 'function' | 'market' | 'research'
 export type WorkKind = 'routine' | 'plan' | 'project' | 'collaboration' | 'self'
@@ -16,6 +18,7 @@ export type PageKey =
   | 'insights'
   | 'settlement'
   | 'settings'
+  | 'about'
 export interface Department {
   id: string
   name: string
@@ -57,10 +60,12 @@ export interface Evaluation {
   reason: string
 }
 export interface Extension {
+  closedAt?: string
+  at?: string
   due: string
   original: string
   reason: string
-  status: 'pending' | 'approved' | 'rejected'
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'
 }
 export type WorkVisibility = 'participants' | 'department' | 'project'
 export interface ProjectGroupDraft {
@@ -85,6 +90,19 @@ export interface WorkActivity extends HistoryItem {
   order: number
 }
 export interface WorkItem {
+  remedies?: OverdueRemedy[]
+  actualCompletedAt?: string
+  penaltyPauses?: { nodeKey: string; from: string; to: string }[]
+
+  scoringEnabled?: boolean
+  policySnapshot?: PerformancePolicy
+  logs?: WorkLog[]
+  nodes?: ResponsibilityNode[]
+  executionDue?: string
+  executionDate?: string
+  planSubmittedAt?: string
+  resultSubmittedAt?: string
+
   approvalRequired?: boolean
   catalogSnapshot?: CatalogItem
   reminderHours?: number
@@ -171,6 +189,8 @@ export interface WorkTemplate {
   version: number
 }
 export interface PeriodSnapshot {
+  policies?: PerformancePolicy[]
+
   version: number
   at: string
   by: string
@@ -197,6 +217,9 @@ export interface ConfigurationChange {
   after: string
 }
 export interface DemoState {
+  policies?: PerformancePolicy[]
+  periods?: Record<string, DemoState['period']>
+
   configChanges?: ConfigurationChange[]
   projects?: ProjectGroup[]
   testMode?: 'clean-v1'
@@ -211,7 +234,7 @@ export interface DemoState {
   catalogs: CatalogItem[]
   templates: WorkTemplate[]
   rules: DemoRules
-  period: { month: string; status: 'open' | 'review' | 'sealed'; confirmations: string[]; snapshots: PeriodSnapshot[] }
+  period: { policies?: PerformancePolicy[]; month: string; status: 'open' | 'review' | 'sealed'; confirmations: string[]; snapshots: PeriodSnapshot[] }
   notices: { id: string; userId: string; title: string; taskId: string; at: string }[]
 }
 export interface PersonMetric {
@@ -220,11 +243,16 @@ export interface PersonMetric {
   department: string
   track: Track
   workload: number
+  weightedWorkload?: number
+  explanation?: string
   factor: number | null
   adjustment: number
   score: number | null
 }
 export interface TaskDraft {
+  scoringEnabled?: boolean
+  executionDate?: string
+
   approvalRequired?: boolean
   projectId?: string
   visibility?: WorkVisibility
@@ -242,6 +270,12 @@ export interface TaskDraft {
   publish: boolean
 }
 export type DemoCommand =
+  | { type: 'request-remedy'; id: string; kind: OverdueRemedy['kind']; reason: string; due: string; occurredAt?: string }
+  | { type: 'decide-remedy'; id: string; remedyId: string; approve: boolean; waive: boolean; reason: string }
+  | { type: 'publish-policy'; policy: PerformancePolicy; expectedVersion: number }
+  | { type: 'select-period'; month: string }
+  | { type: 'set-clock'; at: string }
+  | { type: 'dispatch'; id: string; ownerId: string; reason: string }
   | { type: 'create'; draft: TaskDraft }
   | { type: 'save-project'; project: ProjectGroupDraft }
   | { type: 'claim' | 'receive' | 'approve-self' | 'cancel' | 'accept'; id: string; reason?: string }
@@ -273,7 +307,7 @@ export interface ActionPayload {
   files: string[]
 }
 
-export type WorkRelationship = 'all' | 'assigned' | 'created'
+export type WorkRelationship = 'all' | 'assigned' | 'created' | 'participating'
 
 export type ActivityScope = 'all' | 'mine' | 'project' | 'department' | 'collaboration'
 export interface ActivityDayGroup {

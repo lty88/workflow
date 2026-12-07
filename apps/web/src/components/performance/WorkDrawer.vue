@@ -2,13 +2,22 @@
   import { computed, defineAsyncComponent, ref, watch } from 'vue'
   import { NAlert, NButton, NDescriptions, NDescriptionsItem, NDrawer, NDrawerContent, NEmpty, NTabPane, NTabs, NTag, NTimeline, NTimelineItem } from 'naive-ui'
   import type { BusinessGraphModel } from '@/components/graph/types'
-  import { actionsFor, dateKey, evaluationFactor, isOverdue, personName } from '@/performance/engine'
+  import { actionsFor, dateKey, isOverdue, personName } from '@/performance/engine'
   import { visibleWorkHistory } from '@/performance/activity'
   import { canReadEvaluation } from '@/performance/collaboration'
-  import { dimensions, kindLabels, statusLabels } from '@/performance/seed'
+  import { operationalPeriod } from '@/performance/period'
+  import RemedyPanel from './RemedyPanel.vue'
+  import { taskPolicy, policyFactor } from '@/performance/policy'
+  import WorkResponsibility from './WorkResponsibility.vue'
+  import { kindLabels, statusLabels } from '@/performance/seed'
   import type { DemoState, Person, WorkItem } from '@/performance/types'
   const props = defineProps<{ show: boolean; task: WorkItem | null; actor: Person; state: DemoState }>()
-  const emit = defineEmits<{ 'update:show': [show: boolean]; action: [action: string, label: string] }>()
+  const emit = defineEmits<{
+    'update:show': [show: boolean]
+    action: [action: string, label: string]
+    run: [command: import('@/performance/types').DemoCommand]
+  }>()
+  const workingPeriod = computed(() => operationalPeriod(props.state))
   const tab = ref('overview')
   const BusinessGraph = defineAsyncComponent(
     /**
@@ -16,11 +25,12 @@
      * @returns 图组件模块
      */ () => import('@/components/graph/BusinessGraph.vue')
   )
+  const dimensions = computed(() => (props.task ? taskPolicy(props.task).dimensions.map((d) => d.name) : []))
   const appliedCatalog = computed(() => props.task?.catalogSnapshot || props.state.catalogs.find((item) => item.id === props.task?.catalogId))
   const projectName = computed(() => props.state.projects?.find((p) => p.id === props.task?.projectId)?.name || '未关联项目组')
   const evaluationVisible = computed(() => !!props.task && canReadEvaluation(props.state, props.actor, props.task))
   const historyItems = computed(() => (props.task ? visibleWorkHistory(props.state, props.actor, props.task) : []))
-  const actions = computed(() => (props.task ? actionsFor(props.state, props.actor, props.task) : []))
+  const actions = computed(() => (props.task ? actionsFor(props.state, props.actor, props.task).filter((a) => a.value !== 'dispatch') : []))
   const ledger = computed(() =>
     props.state.ledger.filter(
       (e) =>
@@ -85,11 +95,16 @@
           <NTag :bordered="false">{{ task.id }}</NTag>
           <NTag type="info" :bordered="false">{{ kindLabels[task.kind] }}</NTag>
           <NTag :type="isOverdue(state, task) ? 'error' : task.status === 'done' ? 'success' : 'warning'" :bordered="false">
-            {{ isOverdue(state, task) ? '已超时' : statusLabels[task.status] }}
+            {{ isOverdue(state, task) ? '已逾期' : statusLabels[task.status] }}
           </NTag>
         </div>
-        <NAlert v-if="state.period.status !== 'open'" type="warning" :bordered="false" class="mb">
-          {{ state.period.status === 'sealed' ? '当前周期已封账，资料只读。' : '当前周期核对中，处理业务前请由 HR 重开周期。' }}
+        <NAlert
+          v-if="workingPeriod.status !== 'open' && !actions.some((a) => ['extend', 'extension-approve', 'extension-reject'].includes(a.value))"
+          type="warning"
+          :bordered="false"
+          class="mb"
+        >
+          {{ workingPeriod.status === 'sealed' ? '当前周期已封账，资料只读。' : '当前周期核对中，处理业务前请由 HR 重开周期。' }}
         </NAlert>
         <NAlert v-if="task.deletion" type="warning" :bordered="false" class="mb">
           已移入回收站：{{ personName(state, task.deletion.by) }} · {{ dateKey(task.deletion.at) }}；原因：{{ task.deletion.reason }}
@@ -97,7 +112,11 @@
         <NAlert v-else-if="task.status === 'withdrawn'" type="info" :bordered="false" class="mb">
           工作已撤回，停止待办和超时计算；可重新发布或移入回收站。
         </NAlert>
+        <WorkResponsibility :task="task" :state="state" :actor="actor" @run="emit('run', $event)" />
         <NTabs v-model:value="tab" type="line" animated>
+          <NTabPane v-if="evaluationVisible && task.remedies?.length" name="remedy-history" tab="历史补救">
+            <RemedyPanel history-only :state="state" :actor="actor" :task="task" @run="emit('run', $event)" />
+          </NTabPane>
           <NTabPane name="overview" tab="基本信息">
             <NDescriptions :column="2" bordered label-placement="top">
               <NDescriptionsItem label="负责人">{{ personName(state, task.owner) }}</NDescriptionsItem>
@@ -119,7 +138,7 @@
               <NDescriptionsItem label="进度 / 规则版本">{{ task.progress }}% / V{{ task.ruleVersion }}</NDescriptionsItem>
             </NDescriptions>
             <p class="pm-note">
-              未处理工作由发起人撤回；成果验收前可由执行人撤回提交；已开展工作由发起人或验收主管取消。已撤回/已取消且无积分记录才可移入回收站，恢复不会自动重新发布。
+              未开工且未计分的待确认自发工作可撤回或删除，延期记录不影响；成果验收前可由执行人撤回提交；已开展工作由发起人或验收主管取消。已撤回/已取消且无积分记录才可移入回收站，恢复不会自动重新发布。
             </p>
             <h3 class="pm-detail-heading">工作内容与价值</h3>
             <p class="pm-prewrap">{{ task.description }}</p>
@@ -129,9 +148,19 @@
               多人协作组 {{ task.groupId }}：此事项只记录本成员的交付份额，组内工作量合计为发布预算。
             </NAlert>
             <div v-if="task.extension" class="pm-extension">
-              <strong>延期申请 · {{ { pending: '审批中', approved: '已通过', rejected: '已拒绝' }[task.extension.status] }}</strong>
+              <strong>延期申请 · {{ { pending: '审批中', approved: '已通过', rejected: '已拒绝', cancelled: '已关闭' }[task.extension.status] }}</strong>
               <p>{{ task.extension.reason }}</p>
-              <span>申请截止：{{ dateKey(task.extension.due) }}；审批中仍按原时限执行。</span>
+              <span>
+                申请截止：{{ dateKey(task.extension.due) }}；{{
+                  task.extension.status === 'approved'
+                    ? '新截止时间已生效。'
+                    : task.extension.status === 'pending'
+                      ? '待审批。'
+                      : task.extension.status === 'cancelled'
+                        ? '申请随工作撤回关闭。'
+                        : '保留原截止时间。'
+                }}
+              </span>
             </div>
           </NTabPane>
           <NTabPane name="evidence" tab="成果与过程">
@@ -154,7 +183,7 @@
               <div class="pm-evaluation-values">
                 <span v-for="(value, index) in entry.values" :key="index">{{ dimensions[index] }} {{ value }}</span>
               </div>
-              <p>评价系数 K = {{ evaluationFactor(entry.values).toFixed(2) }}</p>
+              <p>评价系数 K = {{ policyFactor(entry.values, taskPolicy(task)).toFixed(2) }}</p>
             </article>
             <article v-if="task.reverse" class="pm-evidence">
               <strong>提供方反向评价需求方</strong>

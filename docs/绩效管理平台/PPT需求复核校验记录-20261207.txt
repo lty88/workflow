@@ -1,0 +1,15 @@
+PASS 目录发布：新增编辑启停、版本递增和发布记录，不自动新增工作
+PASS 目录快照：改区间后旧工作仍按旧区间评分，新工作按新版本
+PASS 引用保护：启用模板所用目录不能停用，停模板后可停目录且保留旧任务
+PASS 周期模板：三部门类型、截止时间与成果要求生效，同周期去重，停用不再生成
+PASS 提醒与扣分：新工作绑定新参数，旧工作保留快照，提醒阈值真实变化
+PASS 权限与版本：仅HR配置，封账核对只读，非法参数及旧版本覆盖拒绝
+PASS 本地备份：配置版本和发布前后参数可恢复，非法快照及发布人被拒绝
+PASS 配置界面：目录与模板有编辑启停，提醒有预览，发布成功回调，默认工作量及评分口径取配置
+CONFIGURATION_CHECK 8/8 groups passed
+
+EXIT_STATUS=0
+Scope=配置局部校验；未修改Demo业务代码及浏览器测试数据
+Runtime=Node v22.22.0
+First_attempt_exit=1 ERR_UNKNOWN_BUILTIN_MODULE node:assert/strict；改绝对路径后成功
+Runtime_lookup_exit=1 command -v -a node：command not found -v；后改用列出的Node22路径

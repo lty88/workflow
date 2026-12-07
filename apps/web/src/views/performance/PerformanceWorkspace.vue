@@ -3,6 +3,8 @@
   import { NAlert, NBadge, NButton, NEmpty, NModal, NSelect, NTag, NRadioGroup, NRadioButton, useDialog, useMessage } from 'naive-ui'
   import { usePerformanceDemo } from '@/stores/performance-demo'
   import { actionsFor, canViewWork, dateKey, metricFor, personName } from '@/performance/engine'
+  import { operationalPeriod } from '@/performance/period'
+  import { taskPolicy } from '@/performance/policy'
   import { personalWork } from '@/performance/work-list'
   import { roleLabels } from '@/performance/seed'
   import { CLEAN_BACKUP_KEY } from '@/performance/storage'
@@ -18,10 +20,12 @@
   import SettlementPanel from '@/components/performance/SettlementPanel.vue'
   import SettingsPanel from '@/components/performance/SettingsPanel.vue'
   import ProjectGroupManager from '@/components/performance/ProjectGroupManager.vue'
+  import About from '@/components/performance/About.vue'
   import OrganizationPanel from '@/components/performance/OrganizationPanel.vue'
   const demo = usePerformanceDemo()
   const message = useMessage()
   const dialog = useDialog()
+  const workingPeriod = computed(() => operationalPeriod(demo.state))
   const page = ref<PageKey>('dashboard')
   const relationship = ref<WorkRelationship>('all')
   const drawer = ref(false)
@@ -50,8 +54,10 @@
     { key: 'settlement', label: '周期结算', caption: '核对、确认、审定与版本归档', group: '管理与洞察', roles: ['hr'] },
     { key: 'settings', label: '绩效配置', caption: '让制度通过清晰规则落地', group: '管理与洞察', roles: ['hr'] },
     { key: 'organization', label: '组织架构', caption: '部门、汇报关系与分部门测试账号', group: '工作空间' },
+    { key: 'about', label: '关于', caption: '所有权限账号都有', group: '关于' },
   ]
   const navigation = computed(() => menus.filter((m) => !m.roles || m.roles.includes(demo.actor.role)))
+  const navigationGroups = computed(() => [...new Set(navigation.value.map((menu) => menu.group))])
   const current = computed(() => navigation.value.find((m) => m.key === page.value) || navigation.value[0]!)
   const actorOptions = computed(() =>
     [...new Set(demo.state.people.filter((p) => p.active).map((p) => p.department))].map((department) => ({
@@ -69,11 +75,14 @@
   const reviewTasks = computed(() =>
     demo.tasks.filter(
       (t) =>
-        !(t.kind === 'self' && t.approvalRequired === false && t.status === 'done') &&
-        actionsFor(demo.state, demo.actor, t).some(
-          (a) =>
-            !['progress', 'submit', 'extend', 'cancel', 'claim', 'withdraw', 'reissue', 'withdraw-submission', 'delete', 'restore', 'comment'].includes(a.value)
-        )
+        t.remedies?.some((r) => r.status === 'pending' && r.approver === demo.actor.id) ||
+        (!(t.kind === 'self' && t.approvalRequired === false && t.status === 'done') &&
+          actionsFor(demo.state, demo.actor, t).some(
+            (a) =>
+              !['progress', 'submit', 'extend', 'cancel', 'claim', 'withdraw', 'reissue', 'withdraw-submission', 'delete', 'restore', 'comment'].includes(
+                a.value
+              )
+          ))
     )
   )
   const appeals = computed(() =>
@@ -184,6 +193,21 @@
     actionShow.value = true
   }
   /**
+   * 从列表或看板绑定目标工作，权限通过后直接打开原有原因确认表单。
+   * @param id 工作标识
+   * @param value 所选动作码
+   * @param text 按钮动作名称
+   */
+  function selectWorkAction(id: string, value: string, text: string): void {
+    const task = demo.state.tasks.find((item) => item.id === id)
+    if (!task || !actionsFor(demo.state, demo.actor, task).some((item) => item.value === value)) {
+      message.warning('当前工作状态或权限已变化，请刷新操作列表')
+      return
+    }
+    selectedId.value = id
+    selectAction(value, text)
+  }
+  /**
    * 绑定本人账本条目并打开申诉输入。
    * @param id 积分条目标识
    */
@@ -281,7 +305,7 @@
   }
   /** 导出当前授权员工的分类结果，防止CSV公式注入。 */
   function exportResults(): void {
-    const rows = [['周期', '规则版本', '姓名', '部门', 'W工作量', 'K系数', '绩效调整', 'S百分制']]
+    const rows = [['周期', '规则版本', '姓名', '部门', 'W工作量', 'K系数', '绩效调整', 'S百分制', 'I折算工作量', '计算依据']]
     for (const person of demo.state.people.filter((p) => p.active && p.role === 'employee' && demo.peopleIds.includes(p.id))) {
       const m = metricFor(demo.state, person.id)
       rows.push([
@@ -293,6 +317,8 @@
         m.factor?.toFixed(2) || '',
         String(m.adjustment),
         m.score?.toFixed(2) || '待核定',
+        (m.weightedWorkload ?? m.workload).toFixed(2),
+        m.explanation || '旧规则',
       ])
     }
     const content = rows
@@ -416,7 +442,7 @@
         </div>
       </div>
       <nav aria-label="绩效管理导航">
-        <template v-for="group in ['工作空间', '管理与洞察']" :key="group">
+        <template v-for="group in navigationGroups" :key="group">
           <div v-if="navigation.some((m) => m.group === group)" class="pm-nav-group">{{ group }}</div>
           <button
             v-for="menu in navigation.filter((m) => m.group === group)"
@@ -478,7 +504,7 @@
           <div class="gap">
             <NTag :bordered="false" type="info">{{ roleLabels[demo.actor.role] }}</NTag>
             <NButton v-if="demo.actor.role === 'hr'" @click="tools = true">演示工具</NButton>
-            <NButton v-if="demo.state.period.status === 'open'" type="primary" @click="editor = true">
+            <NButton v-if="workingPeriod.status === 'open'" type="primary" @click="editor = true">
               <template #icon><PerformanceIcon name="plus" /></template>
               发起工作
             </NButton>
@@ -493,6 +519,7 @@
           @navigate="navigate"
           @create="editor = true"
         />
+        <About v-else-if="page === 'about'" />
         <OrganizationPanel
           v-else-if="page === 'organization'"
           :key="demo.actorId"
@@ -501,33 +528,76 @@
           @switch="switchActor"
           @team="navigate('team')"
         />
-        <ProjectGroupManager v-else-if="page === 'projects'" :state="demo.state" :actor="demo.actor" @run="runConfirmed" @open="openTask" />
+        <ProjectGroupManager
+          v-else-if="page === 'projects'"
+          :state="demo.state"
+          :actor="demo.actor"
+          @run="runConfirmed"
+          @open="openTask"
+          @action="selectWorkAction"
+        />
         <template v-else-if="page === 'work'">
           <div class="pm-work-list-toolbar">
             <NRadioGroup v-model:value="relationship" aria-label="工作关系筛选">
               <NRadioButton value="all">全部相关工作</NRadioButton>
               <NRadioButton value="assigned">我负责的</NRadioButton>
               <NRadioButton value="created">我发起的</NRadioButton>
+              <NRadioButton value="participating">我参与的</NRadioButton>
             </NRadioGroup>
           </div>
           <WorkList
             :state="demo.state"
+            :actor="demo.actor"
             :tasks="work"
-            :title="relationship === 'created' ? '我发起的工作' : relationship === 'assigned' ? '我负责的工作' : '我负责和发起的工作'"
+            :title="
+              relationship === 'created'
+                ? '我发起的工作'
+                : relationship === 'assigned'
+                  ? '我负责的工作'
+                  : relationship === 'participating'
+                    ? '我参与的工作'
+                    : '我负责和发起的工作'
+            "
             @open="openTask"
+            @action="selectWorkAction"
           />
         </template>
         <template v-else-if="page === 'recycle'">
           <NAlert type="info" :bordered="false" class="mb">
             这里只做可恢复删除，不清空历史。打开记录查看删除原因；有权限的发起人、验收人或HR可恢复。恢复后仍是已撤回或已取消，不自动重新发布。
           </NAlert>
-          <WorkList :state="demo.state" :tasks="recycled" title="已移入回收站的工作" @open="openTask" />
+          <WorkList :state="demo.state" :actor="demo.actor" :tasks="recycled" title="已移入回收站的工作" @open="openTask" @action="selectWorkAction" />
         </template>
-        <WorkList v-else-if="page === 'hall'" :state="demo.state" :tasks="hall" hall title="可领取的工作" @open="openTask" />
-        <WorkList v-else-if="page === 'team'" :state="demo.state" :tasks="demo.tasks" title="团队工作与参与协同" @open="openTask" />
-        <WorkList v-else-if="page === 'collaboration'" :state="demo.state" :tasks="collaboration" title="跨部门协同事项" @open="openTask" />
+        <WorkList
+          v-else-if="page === 'hall'"
+          :state="demo.state"
+          :actor="demo.actor"
+          :tasks="hall"
+          hall
+          title="可领取的工作"
+          @open="openTask"
+          @action="selectWorkAction"
+        />
+        <WorkList
+          v-else-if="page === 'team'"
+          :state="demo.state"
+          :actor="demo.actor"
+          :tasks="demo.tasks"
+          title="团队工作与参与协同"
+          @open="openTask"
+          @action="selectWorkAction"
+        />
+        <WorkList
+          v-else-if="page === 'collaboration'"
+          :state="demo.state"
+          :actor="demo.actor"
+          :tasks="collaboration"
+          title="跨部门协同事项"
+          @open="openTask"
+          @action="selectWorkAction"
+        />
         <template v-else-if="page === 'reviews'">
-          <WorkList :state="demo.state" :tasks="reviewTasks" title="待我审批与评价" @open="openTask" />
+          <WorkList :state="demo.state" :actor="demo.actor" :tasks="reviewTasks" title="待我审批与评价" @open="openTask" @action="selectWorkAction" />
           <section v-if="['hr', 'gm'].includes(demo.actor.role)" class="pm-panel">
             <div class="pm-panel-heading">
               <h2>待复核申诉</h2>
@@ -556,11 +626,11 @@
         <SettingsPanel v-else-if="page === 'settings' && demo.actor.role === 'hr'" :state="demo.state" @run="runConfirmed" @navigate="navigate" />
         <footer class="pm-footer">
           <span>WorkFlow · 让工作有记录，让评价有依据</span>
-          <span>本地演示 V0.1 · 数据修订 {{ demo.state.revision }}</span>
+          <span>本地演示 V0.5 · 数据修订 {{ demo.state.revision }}</span>
         </footer>
       </main>
     </div>
-    <WorkDrawer v-model:show="drawer" :task="selected" :state="demo.state" :actor="demo.actor" @action="selectAction" />
+    <WorkDrawer v-model:show="drawer" :task="selected" :state="demo.state" :actor="demo.actor" @action="selectAction" @run="run" />
     <TaskEditor v-model:show="editor" :actor="demo.actor" :state="demo.state" @save="createWork" />
     <ActionDialog
       v-model:show="actionShow"
@@ -570,13 +640,14 @@
       :default-amount="defaultAmount"
       :due="selected?.due"
       :research="research"
-      :min="action === 'resolve' && targetEntry?.type === 'workload' ? 0 : catalog?.min"
-      :max="action === 'resolve' && targetEntry?.type === 'workload' ? 100 : catalog?.max"
+      :policy="selected ? taskPolicy(selected) : undefined"
+      :min="action === 'resolve' && targetEntry?.type === 'workload' ? 0 : (selected?.policySnapshot?.adjustmentMin ?? catalog?.min)"
+      :max="action === 'resolve' && targetEntry?.type === 'workload' ? 100 : (selected?.policySnapshot?.adjustmentMax ?? catalog?.max)"
       @submit="applyAction"
     />
     <NModal v-model:show="tools" preset="card" title="演示工具 · HR" class="pm-modal" :style="{ width: '620px' }">
       <template v-if="demo.actor.role === 'hr'">
-        <NAlert type="info" :bordered="false" class="mb">仅影响绩效Demo本地数据。模拟时钟固定在2026年12月；网页关闭后不运行后台提醒。</NAlert>
+        <NAlert type="info" :bordered="false" class="mb">仅影响绩效Demo本地数据。演示时钟可跨月推进；网页关闭后不运行后台提醒。</NAlert>
         <div class="pm-tool-actions">
           <NButton @click="run({ type: 'generate' })">生成当期待办 / 检查提醒</NButton>
           <NButton @click="run({ type: 'advance' })">推进演示时钟一天</NButton>

@@ -13,6 +13,9 @@ const web = resolve(process.argv[2] || resolve(dirname(fileURLToPath(import.meta
 async function moduleUrl(file, imports = {}) {
   let source = await readFile(file, 'utf8')
   for (const [from, to] of Object.entries(imports)) source = source.replaceAll(`from '${from}'`, `from '${to}'`)
+  if (source.includes("from './policy'")) source = source.replaceAll("from './policy'", `from '${await moduleUrl(resolve(dirname(file), 'policy.ts'))}'`)
+  if (source.includes("from './remedy'")) source = source.replaceAll("from './remedy'", `from '${await moduleUrl(resolve(dirname(file), 'remedy.ts'))}'`)
+  if (source.includes("from './period'")) source = source.replaceAll("from './period'", `from '${await moduleUrl(resolve(dirname(file), 'period.ts'))}'`)
   const result = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2023, module: ts.ModuleKind.ESNext, verbatimModuleSyntax: true } })
   return `data:text/javascript;base64,${Buffer.from(result.outputText).toString('base64')}`
 }
@@ -246,7 +249,7 @@ check('完整流程：6员工与3主管完成全部13项工作、互评、申诉
   assert.deepEqual(settlementIssues(s), [])
   s = execute(s, 'luo', { type: 'seal' })
   assert.equal(s.period.status, 'sealed')
-  assert.equal(s.period.snapshots[0].totals.length, 6)
+  assert.equal(s.period.snapshots[0].totals.length, s.people.filter((p) => p.active).length)
   assert.deepEqual(validateBackup(JSON.parse(JSON.stringify(s))), s)
   console.log(`FULLFLOW ${s.tasks.length} tasks done; ${s.period.confirmations.length} employees confirmed; sealed V${s.period.snapshots.length}`)
 })
