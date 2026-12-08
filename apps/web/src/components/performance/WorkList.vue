@@ -1,10 +1,11 @@
 <script setup lang="tsx">
   import WorkBoard from './WorkBoard.vue'
+  import { assignmentLabels, assignmentPeers } from '@/performance/assignment'
   import WorkRowActions from './WorkRowActions.vue'
   import { computed, ref } from 'vue'
   import { NButton, NDataTable, NInput, NSelect, NTag } from 'naive-ui'
   import type { DataTableColumns } from 'naive-ui'
-  import { dateKey, isOverdue, personName } from '@/performance/engine'
+  import { canViewWork, dateKey, isOverdue, personName } from '@/performance/engine'
   import { kindLabels, statusLabels } from '@/performance/seed'
   import type { DemoState, Person, WorkItem } from '@/performance/types'
   const props = defineProps<{ state: DemoState; actor: Person; tasks: WorkItem[]; title?: string; hall?: boolean }>()
@@ -16,13 +17,26 @@
   const statusOptions = Object.entries(statusLabels).map(([value, label]) => ({ value, label }))
   const kindOptions = Object.entries(kindLabels).map(([value, label]) => ({ value, label }))
   const filtered = computed(() =>
-    props.tasks.filter(
-      (t) =>
-        (!status.value || t.status === status.value) &&
-        (!kind.value || t.kind === kind.value) &&
-        (!search.value || `${t.title}${t.id}${personName(props.state, t.owner)}`.toLowerCase().includes(search.value.toLowerCase()))
-    )
+    props.tasks.flatMap((task) => {
+      const candidates =
+        props.hall && task.assignment && task.groupId ? [task, ...assignmentPeers(props.state, task).filter((peer) => peer.id !== task.id)] : [task]
+      const match = candidates.find((item) => (!props.hall || !item.deletion) && canViewWork(props.state, props.actor, item) && matchesFilters(item))
+      return match ? [match] : []
+    })
   )
+  /**
+   * 按可见成员、分工及工作状态筛选，同组任一分工符合即可在大厅定位展示。
+   * @param task 待筛选执行记录
+   * @returns 是否符合当前筛选
+   */
+  function matchesFilters(task: WorkItem): boolean {
+    return (
+      (!status.value || task.status === status.value) &&
+      (!kind.value || task.kind === kind.value) &&
+      (!search.value ||
+        `${task.title}${task.id}${personName(props.state, task.owner)}${task.assignment?.role || ''}`.toLowerCase().includes(search.value.toLowerCase()))
+    )
+  }
   /**
    * 打开事项详情，由父容器再次校验数据范围。
    * @param id 工作标识
@@ -66,7 +80,11 @@
         </NButton>
         <div class="pm-secondary">
           {row.id} · {kindLabels[row.kind]}
-          {row.groupId ? ' · 多人协作' : ''}
+          {row.assignment ? ` · ${assignmentLabels[row.assignment.mode]}` : row.groupId ? ' · 历史多人拆分' : ''}
+          {row.assignment?.mode === 'team' ? ` · ${row.assignment.role}` : ''}
+          {props.hall && row.assignment && row.groupId
+            ? ` · 已承接 ${assignmentPeers(props.state, row).filter((peer) => peer.owner).length}/${row.assignment.capacity} 人`
+            : ''}
         </div>
       </div>
     )
@@ -149,7 +167,9 @@
     <div class="pm-panel-heading">
       <div>
         <h2>{{ title || '工作事项' }}</h2>
-        <span class="pm-secondary">{{ filtered.length }} 项工作 · 同一份记录，贯穿执行与评价</span>
+        <span class="pm-secondary">
+          {{ filtered.length }} 项工作 · {{ hall ? '本部门可见任务总览，领取后仍保留，可按状态筛选' : '同一份记录，贯穿执行与评价' }}
+        </span>
       </div>
     </div>
     <div class="gap mb">

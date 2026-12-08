@@ -1,11 +1,12 @@
 <script setup lang="tsx">
   import { computed, ref, watch } from 'vue'
   import { NAlert, NButton, NDatePicker, NForm, NFormItem, NInput, NInputNumber, NModal, NSelect, NRadioGroup, NRadioButton, NSwitch } from 'naive-ui'
+  import TaskAssignmentEditor from './TaskAssignmentEditor.vue'
   import { dateKey } from '@/performance/engine'
   import { policyFor } from '@/performance/policy'
   import { kindLabels } from '@/performance/seed'
   import { accessibleProjects } from '@/performance/collaboration'
-  import type { DemoState, Person, TaskDraft, WorkKind } from '@/performance/types'
+  import type { DemoState, Person, TaskAssignmentDraft, TaskDraft, WorkKind } from '@/performance/types'
   const props = defineProps<{ show: boolean; actor: Person; state: DemoState }>()
   const emit = defineEmits<{ 'update:show': [show: boolean]; save: [draft: TaskDraft] }>()
   const form = ref<TaskDraft>(initial())
@@ -76,6 +77,7 @@
       participants: [],
       kind: props.actor.track === 'market' && props.actor.role === 'employee' ? 'plan' : props.actor.role === 'employee' ? 'self' : 'project',
       owners: [],
+      assignment: { mode: 'single', leadId: props.actor.id, capacity: 1, slots: [] },
       department: props.actor.department === '管理层' ? '技术研发部' : props.actor.department,
       due: `${dateKey(new Date(new Date(props.state.clock).getTime() + 86_400_000).toISOString())}T18:00:00+08:00`,
       description: '',
@@ -101,6 +103,7 @@
     form.value.kind = value
     form.value.approvalRequired = false
     form.value.owners = []
+    form.value.assignment = { mode: 'single', leadId: props.actor.id, capacity: 1, slots: [] }
     form.value.participants = []
     const id = value === 'collaboration' ? 'c3' : value === 'plan' ? 'c4' : props.actor.track === 'function' ? 'c5' : 'c2'
     changeCatalog(id)
@@ -130,7 +133,21 @@
           Number.isFinite(Date.parse(parsed.due)) &&
           kindOptions.value.some((o) => o.value === parsed.kind)
         )
-          form.value = { ...initial(), ...parsed, approvalRequired: parsed.approvalRequired === true }
+          form.value = {
+            ...initial(),
+            ...parsed,
+            approvalRequired: parsed.approvalRequired === true,
+            assignment:
+              parsed.assignment ||
+              (parsed.owners.length > 1
+                ? {
+                    mode: 'team',
+                    leadId: props.actor.id,
+                    capacity: parsed.owners.length,
+                    slots: parsed.owners.map((id, index) => ({ ownerId: id, role: `分工${index + 1}`, share: 100 / parsed.owners.length })),
+                  }
+                : initial().assignment),
+          }
       }
     } catch {
       draftWarning.value = '草稿存储不可用，当前表单仍可提交。'
@@ -145,6 +162,7 @@
     form.value.visibility = id ? 'project' : 'participants'
     form.value.participants = []
     form.value.owners = []
+    if (form.value.assignment) form.value.assignment.slots = form.value.assignment.slots.map((slot) => ({ ...slot, ownerId: '' }))
   }
   /** 保存当前身份草稿并关闭，不发送网络请求。 */
   function saveDraft(): void {
@@ -156,6 +174,15 @@
     }
     emit('update:show', false)
   }
+  /**
+   * 更新执行模式，单人模式清除多余成员，协作人员由分工表指定。
+   * @param assignment 执行模式及分工配置
+   */
+  function changeAssignment(assignment: TaskAssignmentDraft): void {
+    form.value.assignment = assignment
+    if (assignment.mode === 'single') form.value.owners = form.value.owners.slice(0, 1)
+    if (assignment.mode === 'team') form.value.owners = []
+  }
   /** 提交独立表单副本，父容器成功后再关闭。 */
   function submit(): void {
     emit('save', JSON.parse(JSON.stringify(form.value)) as TaskDraft)
@@ -164,7 +191,9 @@
 </script>
 <template>
   <NModal :show="show" preset="card" title="发起一项工作" class="pm-modal" :style="{ width: '720px' }" @update:show="emit('update:show', $event)">
-    <NAlert type="info" :bordered="false" class="mb">自发工作默认直接申报、记录日志和完成留档；需要审批时主动选择。多人任务自动拆分，工作量总额守恒。</NAlert>
+    <NAlert type="info" :bordered="false" class="mb">
+      自发工作默认直接申报、记录日志和完成留档；需要审批时主动选择。主管任务可选择单人负责、多人协作或每人独立完成。
+    </NAlert>
     <NAlert v-if="draftWarning" type="warning">{{ draftWarning }}</NAlert>
     <NForm label-placement="top">
       <div class="pm-form-grid">
@@ -220,8 +249,26 @@
       <NFormItem label="验收标准（必填）">
         <NInput v-model:value="form.criteria" type="textarea" maxlength="3000" placeholder="明确交付物、质量与核对方式" />
       </NFormItem>
-      <NFormItem v-if="!['self', 'plan'].includes(form.kind)" label="执行成员（可多选；专项留空则进入部门大厅）">
-        <NSelect v-model:value="form.owners" multiple clearable :options="ownerOptions" placeholder="选择负责交付的成员" />
+      <TaskAssignmentEditor
+        v-if="!['self', 'plan'].includes(form.kind) && ['manager', 'leader', 'gm', 'hr'].includes(actor.role) && form.assignment"
+        :model-value="form.assignment"
+        :people="state.people.filter((person) => ownerOptions.some((option) => option.value === person.id))"
+        :actor="actor"
+        :has-owners="!!form.owners.length"
+        @update:model-value="changeAssignment"
+      />
+      <NFormItem
+        v-if="!['self', 'plan'].includes(form.kind) && form.assignment?.mode !== 'team'"
+        :label="form.assignment?.mode === 'independent' ? '执行成员（可多选；留空开放多人领取）' : '执行成员（指定一人；留空进入部门大厅）'"
+      >
+        <NSelect
+          v-model:value="form.owners"
+          :max="form.assignment?.mode === 'single' ? 1 : undefined"
+          multiple
+          clearable
+          :options="ownerOptions"
+          placeholder="选择负责交付的成员"
+        />
       </NFormItem>
       <div class="pm-form-grid">
         <NFormItem v-if="!form.owners.length && !['self', 'plan', 'collaboration'].includes(form.kind)" label="任务大厅部门">
@@ -231,7 +278,16 @@
         <NFormItem v-if="form.scoringEnabled !== false" label="积分目录">
           <NSelect :value="form.catalogId" :options="catalogOptions" @update:value="changeCatalog" />
         </NFormItem>
-        <NFormItem v-if="form.scoringEnabled !== false" label="工作量预算（非百分制加分）">
+        <NFormItem
+          v-if="form.scoringEnabled !== false"
+          :label="
+            form.assignment?.mode === 'independent'
+              ? '每人工作量预算（各自交付）'
+              : form.assignment?.mode === 'team'
+                ? '共享工作量预算（全组总额）'
+                : '工作量预算（非百分制加分）'
+          "
+        >
           <NInputNumber v-model:value="form.points" :min="0" :max="100" />
         </NFormItem>
       </div>

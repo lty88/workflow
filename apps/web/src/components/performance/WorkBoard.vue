@@ -5,6 +5,7 @@
   import { dateKey, personName } from '@/performance/engine'
   import type { DemoState, Person, WorkItem } from '@/performance/types'
   import WorkRowActions from './WorkRowActions.vue'
+  import { assignmentLabels } from '@/performance/assignment'
   const props = defineProps<{ tasks: WorkItem[]; state: DemoState; actor: Person; hall?: boolean }>()
   const emit = defineEmits<{ open: [id: string]; action: [id: string, value: string, label: string] }>()
   const groups = computed(() =>
@@ -32,6 +33,7 @@
       <article v-for="t in g.tasks" :key="t.id" class="pm-panel">
         <NButton text type="primary" style="white-space: normal; text-align: left" @click="emit('open', t.id)">{{ t.title }}</NButton>
         <p>{{ personName(state, t.owner) }} · {{ t.progress }}%</p>
+        <p v-if="t.assignment" class="pm-secondary">{{ assignmentLabels[t.assignment.mode] }} · {{ t.assignment.role }}</p>
         <span class="pm-secondary">截止 {{ dateKey(t.due) }}</span>
         <WorkRowActions :state="state" :actor="actor" :task="t" :hall="hall" style="margin-top: 12px" @open="emit('open', $event)" @action="requestAction" />
       </article>

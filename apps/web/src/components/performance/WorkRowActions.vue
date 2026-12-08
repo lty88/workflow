@@ -32,7 +32,9 @@
 
 <template>
   <div class="pm-work-row-actions" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px">
-    <NButton size="small" secondary type="primary" @click="emit('open', task.id)">{{ hall ? '查看并领取' : '查看详情' }}</NButton>
+    <NButton size="small" secondary type="primary" @click="emit('open', task.id)">
+      {{ hall && actionsFor(state, actor, task).some((item) => item.value === 'claim') ? '查看并领取' : '查看详情' }}
+    </NButton>
     <NButton
       v-for="item in actions"
       :key="item.value"

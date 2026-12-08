@@ -5,7 +5,7 @@
   import { actionsFor, canViewWork, dateKey, metricFor, personName } from '@/performance/engine'
   import { operationalPeriod } from '@/performance/period'
   import { taskPolicy } from '@/performance/policy'
-  import { personalWork } from '@/performance/work-list'
+  import { hallWork, personalWork } from '@/performance/work-list'
   import { roleLabels } from '@/performance/seed'
   import { CLEAN_BACKUP_KEY } from '@/performance/storage'
   import type { ActionPayload, DemoCommand, PageKey, TaskDraft, WorkRelationship } from '@/performance/types'
@@ -45,7 +45,7 @@
     { key: 'work', label: '我的工作', caption: '一处记录，完整沉淀每项工作', group: '工作空间' },
     { key: 'projects', label: '项目组', caption: '按项目协作，查看成员与授权工作', group: '工作空间' },
     { key: 'recycle', label: '回收站', caption: '删除可恢复，工作过程仍可追溯', group: '工作空间' },
-    { key: 'hall', label: '任务大厅', caption: '发现授权范围内可承接的工作', group: '工作空间' },
+    { key: 'hall', label: '任务大厅', caption: '本部门任务总览，领取后继续追踪进度', group: '工作空间' },
     { key: 'collaboration', label: '协同中心', caption: '需求、承接、交付与评价全程在线', group: '工作空间' },
     { key: 'reviews', label: '审批与评价', caption: '每一次评价，都基于真实成果', group: '工作空间' },
     { key: 'ledger', label: '积分与考核', caption: '看见每一分背后的工作与贡献', group: '工作空间' },
@@ -70,7 +70,7 @@
   const selected = computed(() => demo.state.tasks.filter((t) => canViewWork(demo.state, demo.actor, t)).find((t) => t.id === selectedId.value) || null)
   const work = computed(() => personalWork(demo.state, demo.actor, relationship.value))
   const recycled = computed(() => demo.state.tasks.filter((t) => t.deletion && canViewWork(demo.state, demo.actor, t)))
-  const hall = computed(() => demo.tasks.filter((t) => t.status === 'open' && t.department === demo.actor.department))
+  const hall = computed(() => hallWork(demo.state, demo.actor))
   const collaboration = computed(() => demo.tasks.filter((t) => t.kind === 'collaboration'))
   const reviewTasks = computed(() =>
     demo.tasks.filter(
@@ -574,7 +574,7 @@
           :actor="demo.actor"
           :tasks="hall"
           hall
-          title="可领取的工作"
+          title="本部门任务大厅"
           @open="openTask"
           @action="selectWorkAction"
         />
@@ -630,7 +630,7 @@
         </footer>
       </main>
     </div>
-    <WorkDrawer v-model:show="drawer" :task="selected" :state="demo.state" :actor="demo.actor" @action="selectAction" @run="run" />
+    <WorkDrawer v-model:show="drawer" :task="selected" :state="demo.state" :actor="demo.actor" @action="selectAction" @open="openTask" @run="run" />
     <TaskEditor v-model:show="editor" :actor="demo.actor" :state="demo.state" @save="createWork" />
     <ActionDialog
       v-model:show="actionShow"

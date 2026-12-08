@@ -1,3 +1,4 @@
+import { prepareAssignment, assignmentPeers, canClaimAssignment, canAllocateAssignment } from './assignment'
 import { operationalPeriod, operationalMonth } from './period'
 import { executeRemedy, responsibleFor, graceDeadline } from './remedy'
 import { availablePolicies, defaultPolicies, policyFor, taskPolicy, policyFactor, convertedScore, publishPolicy } from './policy'
@@ -239,7 +240,7 @@ export function actionsFor(state: DemoState, actor: Person, task: WorkItem): Act
   if (!['cancelled', 'withdrawn'].includes(task.status)) actions.push({ value: 'comment', label: '参与讨论' })
   const own = task.owner === actor.id
   const reviewer = task.reviewer === actor.id && !own
-  if (task.status === 'open' && task.department === actor.department && actor.role === 'employee') actions.push({ value: 'claim', label: '领取任务' })
+  if (canClaimAssignment(state, actor, task)) actions.push({ value: 'claim', label: '领取任务' })
   if (task.status === 'pending' && reviewer)
     actions.push({ value: task.kind === 'self' ? 'approve-self' : 'receive', label: task.kind === 'self' ? '确认纳入' : '接收协同' })
   if (task.status === 'active' && own) {
@@ -668,7 +669,8 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
     if (actor.role === 'employee' && !['plan', 'self', 'collaboration'].includes(d.kind)) throw new Error('员工可提交计划、自发工作或跨部门协同')
     if (d.kind === 'plan' && actor.track !== 'market') throw new Error('市场计划仅适用于市场条线')
     if (d.kind === 'routine') throw new Error('例行工作请从已发布模板生成')
-    const owners = ['self', 'plan'].includes(d.kind) ? [actor.id] : d.owners.length ? [...new Set(d.owners)] : ['']
+    const prepared = prepareAssignment(d, actor)
+    const owners = prepared.owners
     if (d.kind === 'collaboration' && !owners[0] && !state.departments.some((dep) => dep.name === d.department && dep.name !== actor.department))
       throw new Error('请选择提供方部门')
     for (const id of owners)
@@ -689,6 +691,12 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
       !state.people.some((p) => p.department === d.department && p.track === catalog.track)
     )
       throw new Error('任务大厅目录与目标部门不匹配')
+    const leadId = prepared.assignments?.[0]?.leadId
+    if (leadId) {
+      const lead = personById(state, leadId)
+      if (lead.id !== actor.id && (project ? !project.members.includes(lead.id) : lead.department !== d.department && !owners.includes(lead.id)))
+        throw new Error('总负责人须为发起人、执行成员或授权部门/项目成员')
+    }
     const groupId = owners.length > 1 ? `G-${state.revision}` : ''
     for (const [index, ownerId] of owners.entries()) {
       const owner = ownerId ? personById(state, ownerId) : undefined
@@ -704,6 +712,8 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
             : 'open'
       state.tasks.push({
         id: `P-${state.revision}-${index}`,
+        ...(prepared.assignments ? { assignment: prepared.assignments[index] } : {}),
+        publishedToHall: !ownerId,
         scoringEnabled: d.scoringEnabled !== false,
         policySnapshot: policyFor(
           state,
@@ -726,7 +736,12 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
         catalogId: d.catalogId,
         catalogSnapshot: { ...catalog, version: catalog.version || 1, active: true },
         reminderHours: state.rules.reminderHours,
-        points: d.points / owners.length,
+        points:
+          prepared.assignments?.[index]?.mode === 'independent'
+            ? d.points
+            : prepared.assignments
+              ? (d.points * prepared.assignments[index]!.share) / 100
+              : d.points / owners.length,
         penaltyDaily: state.rules.dailyPenalty,
         penaltyCap: state.rules.penaltyCap,
         ruleVersion: state.rules.version,
@@ -748,13 +763,15 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
             revision: state.revision,
             toStatus: status,
             action: d.kind === 'plan' ? '提交工作计划' : '发布事项',
-            detail: groupId
-              ? `多人拆分，工作量预算${d.points}，本人成果份额${d.points / owners.length}`
-              : d.kind === 'self'
-                ? d.approvalRequired === true
-                  ? '自发申报：选择需要领导审批，待上级确认'
-                  : '自发申报：选择无需领导审批，直接记录工作；完成不自动计分'
-                : '目录与验收标准已记录',
+            detail: prepared.assignments
+              ? `${prepared.assignments[index]!.mode === 'independent' ? '每人独立完成，个人预算' : prepared.assignments[index]!.mode === 'team' ? '多人协作，共享预算' : '单人负责，工作量'}${d.points}；分工：${prepared.assignments[index]!.role}；贡献${prepared.assignments[index]!.share}%`
+              : groupId
+                ? `多人拆分，工作量预算${d.points}，本人成果份额${d.points / owners.length}`
+                : d.kind === 'self'
+                  ? d.approvalRequired === true
+                    ? '自发申报：选择需要领导审批，待上级确认'
+                    : '自发申报：选择无需领导审批，直接记录工作；完成不自动计分'
+                  : '目录与验收标准已记录',
           },
         ],
       })
@@ -804,6 +821,27 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
   if (!('id' in command)) throw new Error('不支持的操作')
   const task = state.tasks.find((t) => t.id === command.id)
   if (!task) throw new Error('事项不存在')
+  if (command.type === 'allocate-work') {
+    if (!canViewWork(state, actor, task) || !canAllocateAssignment(state, actor, task)) throw new Error('仅管理发起人或HR可在计分前调整协作贡献')
+    const peers = assignmentPeers(state, task)
+    if (
+      !command.reason.trim() ||
+      !Array.isArray(command.shares) ||
+      command.shares.length !== peers.length ||
+      new Set(command.shares.map((item) => item.id)).size !== peers.length ||
+      command.shares.some((item) => !peers.some((peer) => peer.id === item.id) || !Number.isFinite(item.share) || item.share < 0 || item.share > 100) ||
+      Math.abs(command.shares.reduce((sum, item) => sum + item.share, 0) - 100) > 0.000001
+    )
+      throw new Error('请填写调整依据，所有分工贡献比例须合计100%')
+    for (const peer of peers) {
+      const oldShare = peer.assignment!.share
+      peer.assignment!.share = command.shares.find((item) => item.id === peer.id)!.share
+      peer.points = (peer.assignment!.budget * peer.assignment!.share) / 100
+      history(state, actor, peer, '调整协作贡献', `${oldShare}% → ${peer.assignment!.share}%；依据：${command.reason}`)
+    }
+    state.period.confirmations = []
+    return state
+  }
   const previousStatus = task.status
   const action = command.type === 'decide-extension' ? (command.approve ? 'extension-approve' : 'extension-reject') : command.type
   if (!actionsFor(state, actor, task).some((a) => a.value === action)) throw new Error('当前身份或事项状态不能执行此操作')
@@ -842,6 +880,7 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
   if (command.type === 'restore') delete task.deletion
   if (['withdraw', 'cancel', 'delete'].includes(command.type)) state.notices = state.notices.filter((notice) => notice.taskId !== task.id)
   if (command.type === 'claim') {
+    task.publishedToHall = true
     task.owner = actor.id
     task.reviewer = actor.manager
     task.status = 'active'
@@ -849,6 +888,7 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
   if (command.type === 'dispatch') {
     const member = personById(state, command.ownerId)
     if (member.department !== task.department || member.role !== 'employee') throw new Error('只能分派给提供方本部门员工')
+    if (!canClaimAssignment(state, member, task)) throw new Error('该成员已承接本任务或不符合分工领取条件')
     if (task.projectId && !state.projects?.find((p) => p.id === task.projectId)?.members.includes(member.id)) throw new Error('执行人须属于项目组')
     task.owner = member.id
     task.reviewer = member.manager

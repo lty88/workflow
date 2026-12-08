@@ -16,6 +16,8 @@ let checks = 0
  */
 async function moduleUrl(file, replacements = {}) {
   let source = await readFile(file, 'utf8')
+  if (source.includes("from './assignment'"))
+    source = source.replaceAll("from './assignment'", `from '${await moduleUrl(resolve(dirname(file), 'assignment.ts'))}'`)
   for (const [from, to] of Object.entries(replacements)) source = source.replaceAll(`from '${from}'`, `from '${to}'`)
   if (source.includes("from './policy'") && !replacements['./policy'])
     source = source.replaceAll("from './policy'", `from '${await moduleUrl(resolve(dirname(file), 'policy.ts'))}'`)

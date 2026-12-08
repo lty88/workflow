@@ -9,11 +9,13 @@
   import RemedyPanel from './RemedyPanel.vue'
   import { taskPolicy, policyFactor } from '@/performance/policy'
   import WorkResponsibility from './WorkResponsibility.vue'
+  import WorkAssignmentPanel from './WorkAssignmentPanel.vue'
   import { kindLabels, statusLabels } from '@/performance/seed'
   import type { DemoState, Person, WorkItem } from '@/performance/types'
   const props = defineProps<{ show: boolean; task: WorkItem | null; actor: Person; state: DemoState }>()
   const emit = defineEmits<{
     'update:show': [show: boolean]
+    open: [id: string]
     action: [action: string, label: string]
     run: [command: import('@/performance/types').DemoCommand]
   }>()
@@ -113,6 +115,7 @@
           工作已撤回，停止待办和超时计算；可重新发布或移入回收站。
         </NAlert>
         <WorkResponsibility :task="task" :state="state" :actor="actor" @run="emit('run', $event)" />
+        <WorkAssignmentPanel :task="task" :state="state" :actor="actor" @open="emit('open', $event)" @run="emit('run', $event)" />
         <NTabs v-model:value="tab" type="line" animated>
           <NTabPane v-if="evaluationVisible && task.remedies?.length" name="remedy-history" tab="历史补救">
             <RemedyPanel history-only :state="state" :actor="actor" :task="task" @run="emit('run', $event)" />

@@ -1,3 +1,4 @@
+import { publishedInHall } from './assignment'
 import { managedDepartments } from './organization'
 import type { DemoState, Person, ProjectGroup, WorkItem } from './types'
 /**
@@ -33,11 +34,13 @@ export function canManageProject(state: DemoState, actor: Person, project?: Proj
  */
 export function canViewSharedWork(state: DemoState, actor: Person, task: WorkItem): boolean {
   if (!actor.active || task.deletion) return false
+  if ((publishedInHall(task) && actor.department === task.department) || task.assignment?.leadId === actor.id) return true
   if (task.participants?.includes(actor.id)) return true
   if (task.visibility === 'department' && actor.department === task.department) return true
   if (task.visibility === 'project' && task.projectId && accessibleProjects(state, actor).some((p) => p.id === task.projectId)) return true
   return (
     !!task.groupId &&
+    task.assignment?.mode !== 'independent' &&
     state.tasks.some((peer) => peer.groupId === task.groupId && !peer.deletion && [peer.owner, peer.creator, peer.reviewer].includes(actor.id))
   )
 }

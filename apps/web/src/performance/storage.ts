@@ -1,3 +1,4 @@
+import { validateAssignments } from './assignment'
 import { validateRemedies } from './remedy'
 import { validatePolicy, policyFactor, taskPolicy } from './policy'
 import type { DemoState } from './types'
@@ -275,6 +276,7 @@ export function validateBackup(raw: unknown): DemoState {
     )
       throw new Error('反向评价结构无效')
   }
+  validateAssignments(state)
   const taskIds = new Set(state.tasks.map((t) => t.id))
   if (
     state.ledger.some(

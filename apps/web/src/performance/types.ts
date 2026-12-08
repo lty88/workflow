@@ -89,7 +89,33 @@ export interface WorkActivity extends HistoryItem {
   actorName: string
   order: number
 }
+export type AssignmentMode = 'single' | 'team' | 'independent'
+export interface TaskAssignmentSlot {
+  ownerId: string
+  role: string
+  share: number
+}
+export interface TaskAssignmentDraft {
+  mode: AssignmentMode
+  leadId: string
+  capacity: number
+  slots: TaskAssignmentSlot[]
+}
+export interface WorkAssignment {
+  mode: AssignmentMode
+  leadId: string
+  capacity: number
+  budget: number
+  role: string
+  share: number
+}
+export interface PreparedAssignment {
+  owners: string[]
+  assignments?: WorkAssignment[]
+}
 export interface WorkItem {
+  assignment?: WorkAssignment
+  publishedToHall?: boolean
   remedies?: OverdueRemedy[]
   actualCompletedAt?: string
   penaltyPauses?: { nodeKey: string; from: string; to: string }[]
@@ -250,6 +276,7 @@ export interface PersonMetric {
   score: number | null
 }
 export interface TaskDraft {
+  assignment?: TaskAssignmentDraft
   scoringEnabled?: boolean
   executionDate?: string
 
@@ -270,6 +297,7 @@ export interface TaskDraft {
   publish: boolean
 }
 export type DemoCommand =
+  | { type: 'allocate-work'; id: string; shares: { id: string; share: number }[]; reason: string }
   | { type: 'request-remedy'; id: string; kind: OverdueRemedy['kind']; reason: string; due: string; occurredAt?: string }
   | { type: 'decide-remedy'; id: string; remedyId: string; approve: boolean; waive: boolean; reason: string }
   | { type: 'publish-policy'; policy: PerformancePolicy; expectedVersion: number }
