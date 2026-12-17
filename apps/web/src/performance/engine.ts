@@ -372,6 +372,17 @@ export function execute(source: DemoState, actorId: string, command: DemoCommand
   return result
 }
 /**
+ * 在开放办理期自动补齐职能例行待办和提醒；不移动演示时钟、不自动扣分，无变化返回原状态。
+ * @param source 当前已保存状态
+ * @param actorId 当前有效成员
+ * @returns 已补齐的状态；只读周期或无新增时保留原引用
+ */
+export function refreshDailyRoutines(source: DemoState, actorId: string): DemoState {
+  if (operationalPeriod(source).status !== 'open') return source
+  const result = execute(source, actorId, { type: 'sync-routines' })
+  return result.tasks.length === source.tasks.length && result.notices.length === source.notices.length ? source : result
+}
+/**
  * 在显式绑定的办理期或报表期内执行事务；调用方负责周期分流，失败不替换用户数据。
  * @param source 已绑定周期的独立业务状态
  * @param actorId 操作者标识
@@ -476,7 +487,7 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
     publishTemplate(state, actor, command.template, command.expectedVersion)
     return state
   }
-  if (command.type === 'advance' || command.type === 'generate' || command.type === 'set-clock') {
+  if (command.type === 'advance' || command.type === 'generate' || command.type === 'set-clock' || command.type === 'sync-routines') {
     if (command.type === 'advance' || command.type === 'set-clock') {
       if (command.type === 'set-clock' && (!Number.isFinite(Date.parse(command.at)) || Date.parse(command.at) < Date.parse(state.clock)))
         throw new Error('演示时钟只能向前推进')
@@ -501,9 +512,16 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
     state.period.policies ||= ['function', 'market', 'research'].map((track) => policyFor(state, track as typeof actor.track))
     const date = dateKey(state.clock)
     for (const template of state.templates.filter(
-      (t) => t.active && state.catalogs.some((catalog) => catalog.id === t.catalogId && catalog.active !== false)
+      (t) =>
+        t.active &&
+        (command.type !== 'sync-routines' ||
+          (t.kind === 'routine' && state.departments.some((dep) => dep.name === t.department && dep.track === 'function'))) &&
+        (!t.weekdays?.length || t.weekdays.includes(new Date(`${date}T12:00:00+08:00`).getUTCDay())) &&
+        state.catalogs.some((catalog) => catalog.id === t.catalogId && catalog.active !== false)
     )) {
-      for (const owner of state.people.filter((p) => p.active && p.role === 'employee' && p.department === template.department)) {
+      for (const owner of state.people.filter(
+        (p) => p.active && p.role === 'employee' && p.department === template.department && (!template.ownerIds?.length || template.ownerIds.includes(p.id))
+      )) {
         const periodKey =
           template.frequency === 'daily'
             ? date
@@ -523,7 +541,7 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
           kind: template.kind,
           status: 'active',
           owner: owner.id,
-          creator: actor.id,
+          creator: command.type === 'sync-routines' ? owner.manager : actor.id,
           reviewer: owner.manager,
           department: owner.department,
           catalogId: catalog.id,
@@ -551,18 +569,26 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
     for (const task of state.tasks) {
       if (
         task.deletion ||
+        (command.type === 'sync-routines' && (task.kind !== 'routine' || !task.generationKey)) ||
         !task.owner ||
         !['active', 'pending', 'open', ...(task.policySnapshot ? ['submitted', 'evaluating', 'scoring'] : [])].includes(task.status)
       )
         continue
       const hours = (new Date(task.due).getTime() - new Date(state.clock).getTime()) / 3_600_000
       const responsible = responsibleFor(task)
-      const noticeKey = `notice:${task.id}:${task.status}:${date}`
-      if (hours <= (task.reminderHours ?? 24) && !state.notices.some((n) => n.id === noticeKey))
+      const noticeKey = command.type === 'sync-routines' ? `routine-daily:${task.id}:${date}` : `notice:${task.id}:${task.status}:${date}`
+      if (
+        (command.type === 'sync-routines' || hours <= (task.reminderHours ?? 24)) &&
+        !state.notices.some(
+          (n) =>
+            n.id === noticeKey ||
+            (task.kind === 'routine' && !!task.generationKey && n.taskId === task.id && n.userId === responsible && dateKey(n.at) === date)
+        )
+      )
         state.notices.push({
           id: noticeKey,
           userId: responsible,
-          title: `${hours < 0 ? '已超时' : '即将到期'}：${task.title}`,
+          title: `${hours < 0 ? '已超时' : command.type === 'sync-routines' ? '固定工作待办' : '即将到期'}：${task.title}`,
           taskId: task.id,
           at: state.clock,
         })
@@ -574,6 +600,7 @@ function executeInPeriod(source: DemoState, actorId: string, command: DemoComman
           state.notices.push({ id: key, userId: hr.id, title: `补救申请超期待协调：${task.title}`, taskId: task.id, at: state.clock })
       }
       if (
+        command.type === 'sync-routines' ||
         hours >= 0 ||
         pendingRemedy ||
         task.extension?.status === 'pending' ||

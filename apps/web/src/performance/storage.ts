@@ -327,6 +327,14 @@ export function validateBackup(raw: unknown): DemoState {
         (t.dueTime !== undefined && (!text(t.dueTime) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(t.dueTime))) ||
         (t.description !== undefined && !text(t.description)) ||
         (t.criteria !== undefined && !text(t.criteria)) ||
+        (t.ownerIds !== undefined &&
+          (!Array.isArray(t.ownerIds) ||
+            new Set(t.ownerIds).size !== t.ownerIds.length ||
+            t.ownerIds.some((id) => !state.people.some((p) => p.id === id && p.department === t.department && p.role === 'employee')))) ||
+        (t.weekdays !== undefined &&
+          (!Array.isArray(t.weekdays) ||
+            new Set(t.weekdays).size !== t.weekdays.length ||
+            t.weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6))) ||
         !['daily', 'weekly', 'monthly'].includes(t.frequency) ||
         !number(t.version) ||
         typeof t.active !== 'boolean'

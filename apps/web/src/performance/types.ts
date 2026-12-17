@@ -202,6 +202,8 @@ export interface CatalogItem {
   max: number
 }
 export interface WorkTemplate {
+  ownerIds?: string[]
+  weekdays?: number[]
   dueTime?: string
   description?: string
   criteria?: string
@@ -318,6 +320,7 @@ export type DemoCommand =
   | { type: 'score-reverse'; id: string; amount: number; reason: string }
   | { type: 'appeal'; entryId: string; reason: string }
   | { type: 'resolve'; appealId: string; amount: number; reason: string }
+  | { type: 'sync-routines' }
   | { type: 'advance' | 'generate' | 'begin-review' | 'confirm' | 'seal' | 'reopen' }
   | { type: 'catalog'; catalog: CatalogItem; expectedVersion?: number }
   | { type: 'rules'; dailyPenalty: number; penaltyCap: number; reminderHours?: number; expectedVersion?: number }

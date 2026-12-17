@@ -1,7 +1,7 @@
 import { computed, ref, shallowRef, onScopeDispose } from 'vue'
 import { defineStore } from 'pinia'
 import { createCleanDemoSeed } from '@/performance/seed'
-import { execute, personById, visiblePeople, canViewWork } from '@/performance/engine'
+import { execute, refreshDailyRoutines, personById, visiblePeople, canViewWork } from '@/performance/engine'
 import { loadDemo, saveDemo, validateBackup, STORAGE_KEY } from '@/performance/storage'
 import type { DemoCommand } from '@/performance/types'
 /**
@@ -73,6 +73,38 @@ export const usePerformanceDemo = defineStore('performance-demo', () => {
     }
     state.value = execute(state.value, actorId.value, command)
     persist()
+    if (typeof document !== 'undefined') syncRoutineTasks()
+  }
+  /** 自动补齐固定工作并持久化，版本冲突时保留当前数据等待刷新，不覆盖其他标签页。 */
+  function syncRoutineTasks(): void {
+    if (warning.value) return
+    try {
+      const next = refreshDailyRoutines(state.value, actorId.value)
+      if (next === state.value) return
+      if (localStorage.getItem(STORAGE_KEY) !== savedText) {
+        warning.value = '其他标签页已更新数据，请刷新后生成固定待办。'
+        return
+      }
+      state.value = next
+      persist()
+    } catch {
+      warning.value = '固定工作自动检查未完成，请刷新或联系HR检查部门人员与模板配置。'
+    }
+  }
+  /** 页面重新可见时检查当期固定待办；隐藏页面不反复刷新。 */
+  function onPageVisible(): void {
+    if (!document.hidden) syncRoutineTasks()
+  }
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', onPageVisible)
+    const timer = window.setInterval(onPageVisible, 60_000)
+    queueMicrotask(syncRoutineTasks)
+    onScopeDispose(
+      /** 释放固定待办定时检查及页面监听。 */ () => {
+        window.clearInterval(timer)
+        document.removeEventListener('visibilitychange', onPageVisible)
+      }
+    )
   }
   /**
    * 切换虚构身份，不读取或修改真实账号。

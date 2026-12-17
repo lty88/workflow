@@ -8,6 +8,11 @@
   const form = ref<WorkTemplate>(blank())
   const expected = ref(0)
   const departments = computed(() => props.state.departments.filter((item) => item.parentId).map((item) => ({ label: item.name, value: item.name })))
+  const owners = computed(() =>
+    props.state.people
+      .filter((person) => person.active && person.role === 'employee' && person.department === form.value.department)
+      .map((person) => ({ label: person.name, value: person.id }))
+  )
   const department = computed(() => props.state.departments.find((item) => item.name === form.value.department))
   const catalogs = computed(() =>
     props.state.catalogs
@@ -32,6 +37,8 @@
       kind: 'routine',
       catalogId: props.state.catalogs.find((item) => item.active !== false && ['function', 'all'].includes(item.track))?.id || '',
       frequency: 'daily',
+      ownerIds: [],
+      weekdays: [],
       dueTime: '18:00',
       description: '',
       criteria: '',
@@ -51,6 +58,7 @@
    */
   function changeDepartment(value: string): void {
     form.value.department = value
+    form.value.ownerIds = []
     const track = props.state.departments.find((item) => item.name === value)?.track
     form.value.kind = track === 'research' ? 'project' : track === 'market' ? 'plan' : 'routine'
     form.value.catalogId = props.state.catalogs.find((item) => item.active !== false && (item.track === track || item.track === 'all'))?.id || ''
@@ -76,6 +84,25 @@
         <NFormItem label="适用部门"><NSelect :value="form.department" :options="departments" @update:value="changeDepartment" /></NFormItem>
         <NFormItem label="任务类型"><NSelect v-model:value="form.kind" :options="kinds" /></NFormItem>
       </div>
+      <NFormItem label="执行员工（留空表示本部门全体有效员工）">
+        <NSelect v-model:value="form.ownerIds" multiple clearable :options="owners" placeholder="可按岗位选择对应员工" />
+      </NFormItem>
+      <NFormItem label="每周执行日（留空表示每天，暂不含法定节假日日历）">
+        <NSelect
+          v-model:value="form.weekdays"
+          multiple
+          clearable
+          :options="[
+            { label: '周一', value: 1 },
+            { label: '周二', value: 2 },
+            { label: '周三', value: 3 },
+            { label: '周四', value: 4 },
+            { label: '周五', value: 5 },
+            { label: '周六', value: 6 },
+            { label: '周日', value: 0 },
+          ]"
+        />
+      </NFormItem>
       <NFormItem label="积分目录"><NSelect v-model:value="form.catalogId" :options="catalogs" placeholder="选择该部门适用的生效目录" /></NFormItem>
       <div class="pm-form-grid">
         <NFormItem label="生成周期">
@@ -93,7 +120,9 @@
       <NFormItem label="工作说明"><NInput v-model:value="form.description" type="textarea" :rows="2" maxlength="5000" /></NFormItem>
       <NFormItem label="成果与验收要求"><NInput v-model:value="form.criteria" type="textarea" :rows="2" maxlength="5000" /></NFormItem>
       <NFormItem label="启用状态"><NSwitch v-model:value="form.active" /></NFormItem>
-      <p class="pm-note">保存不自动生成工作。由「生成当期待办」为该部门有效员工补齐当期任务，同模板/员工/周期只生成一次；已有任务不改写。</p>
+      <p class="pm-note">
+        职能部门例行模板保存后自动补齐当天待办；打开页面、返回页面及页面运行期间定期检查。按演示时钟日期执行，同模板/员工/周期只生成一次；停用影响后续生成，已有任务不改写。非职能例行模板仍通过HR生成入口执行。
+      </p>
     </NForm>
     <template #footer>
       <div class="pm-dialog-actions">

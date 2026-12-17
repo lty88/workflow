@@ -83,7 +83,7 @@ export function reminderActivities(state: DemoState, actor: Person): WorkActivit
     .filter((notice) => notice.userId === actor.id)
     .flatMap((notice, index) => {
       const task = state.tasks.find((item) => item.id === notice.taskId)
-      if (!task || task.deletion || !canViewWork(state, actor, task)) return []
+      if (!task || task.deletion || ['done', 'withdrawn', 'cancelled'].includes(task.status) || !canViewWork(state, actor, task)) return []
       return [
         {
           id: `notice:${notice.id}`,

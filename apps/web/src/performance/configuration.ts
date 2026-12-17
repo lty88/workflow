@@ -124,6 +124,20 @@ export function publishTemplate(state: DemoState, actor: Person, input: WorkTemp
     typeof input.active !== 'boolean'
   )
     throw new Error('请完善模板名称、部门、类型、目录和生成周期')
+  if (
+    input.ownerIds !== undefined &&
+    (!Array.isArray(input.ownerIds) ||
+      new Set(input.ownerIds).size !== input.ownerIds.length ||
+      input.ownerIds.some((id) => !state.people.some((p) => p.id === id && p.active && p.role === 'employee' && p.department === input.department)))
+  )
+    throw new Error('执行人员须为该部门的有效员工')
+  if (
+    input.weekdays !== undefined &&
+    (!Array.isArray(input.weekdays) ||
+      new Set(input.weekdays).size !== input.weekdays.length ||
+      input.weekdays.some((day) => !Number.isInteger(day) || day < 0 || day > 6))
+  )
+    throw new Error('请选择有效的每周执行日期')
   if (input.active && catalog.active === false) throw new Error('启用模板须选择生效中的积分目录')
   if (catalog.track !== 'all' && catalog.track !== department.track) throw new Error('模板目录条线与部门不匹配')
   if ((input.kind === 'plan' && department.track !== 'market') || (input.kind === 'routine' && department.track === 'research'))
